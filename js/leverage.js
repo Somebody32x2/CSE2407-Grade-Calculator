@@ -18,12 +18,13 @@
  * the difference between useful effort and wasted effort.
  *
  * "Can this still matter?" is answered by simulation rather than by reading
- * the current rating, because the two aggregation rules behave in opposite
+ * the current rating, because the aggregation rules behave in different
  * directions. A second-highest subgoal is raised by a good grade; a
- * second-lowest one (all of LG 0) can never be raised by an extra grade at
- * all, only held or pulled down. Scoring the subgoal twice over -- once with
- * this assessment at P, once at S -- answers both questions exactly, for
- * either rule, with no special cases.
+ * second-lowest one (LG 0) can never be raised by an extra grade at all,
+ * only held or pulled down; a counted one (LG 0.3's typesetting) is raised by
+ * each P up to the threshold and never pulled down. Scoring the subgoal twice
+ * over -- once with this assessment at P, once at S -- answers both questions
+ * exactly, for every rule.
  */
 
 /**
@@ -35,6 +36,7 @@ const RULES = (typeof module !== 'undefined' && module.exports)
   ? require('./engine.js')
   : {
     subgoalRating: subgoalRating,
+    rateSubgoal: rateSubgoal,
     globalRating: globalRating,
     RATING_POINTS: RATING_POINTS,
     SECOND_LOWEST_GOALS: SECOND_LOWEST_GOALS,
@@ -93,11 +95,26 @@ function buildRelations(data, nameHelpers) {
   for (const [goalKey, goal] of Object.entries(data.learningGoals)) {
     const secondLowest = RULES.SECOND_LOWEST_GOALS.indexOf(goalKey) >= 0;
     for (const [subgoalId, subgoal] of Object.entries(goal.subgoals || {})) {
-      subgoal.assessments.forEach((id) => add(id, {
-        kind: 'subgoal', goalKey, subgoalId, label: subgoalId, name: subgoal.name,
-        // Everything needed to rescore this subgoal under a what-if.
-        ids: subgoal.assessments, secondLowest,
-      }));
+      // A subgoal with a counted half (0.3) is two rules side by side. Each
+      // row is judged against its own half, so a typesetting count still at
+      // S does not make the code interviews look spent, and vice versa.
+      const count = subgoal.pCount;
+      const counted = count ? new Set(count.assessments) : null;
+      const halves = count
+        ? {
+          counted: { assessments: count.assessments, pCount: count },
+          ranked: { assessments: subgoal.assessments.filter((id) => !counted.has(id)) },
+        }
+        : null;
+      subgoal.assessments.forEach((id) => {
+        const isCounted = !!(counted && counted.has(id));
+        const part = halves ? (isCounted ? halves.counted : halves.ranked) : subgoal;
+        add(id, {
+          kind: 'subgoal', goalKey, subgoalId, label: subgoalId, name: subgoal.name,
+          // Everything needed to rescore this subgoal under a what-if.
+          ids: part.assessments, part, secondLowest, counted: isCounted,
+        });
+      });
     }
     (goal.global_assessments || []).forEach((id) => add(id, {
       kind: 'global', goalKey, subgoalId: null, label: 'LG ' + goalKey + ' global', name: 'Global assessments',
@@ -170,12 +187,13 @@ function assessmentLeverage(id, relations, results, byId, ratings) {
    * so "nothing graded yet" stays distinguishable from "everything graded S".
    */
   const rescore = (place, targetId, whatIf) => {
-    const list = (place.ids || [])
-      .map((each) => (each === targetId ? whatIf : ratings[each]))
-      .filter((r) => r === 'P' || r === 'D' || r === 'S');
+    const ratingAt = (each) => {
+      const r = each === targetId ? whatIf : ratings[each];
+      return r === 'P' || r === 'D' || r === 'S' ? r : null;
+    };
     return place.kind === 'global'
-      ? RULES.globalRating(list).rating
-      : RULES.subgoalRating(list, place.secondLowest).rating;
+      ? RULES.globalRating(place.ids.map(ratingAt).filter((r) => r !== null)).rating
+      : RULES.rateSubgoal(place.part, ratingAt, place.secondLowest).rating;
   };
 
   const points = (rating) => (rating in RULES.RATING_POINTS ? RULES.RATING_POINTS[rating] : -1);
@@ -196,17 +214,25 @@ function assessmentLeverage(id, relations, results, byId, ratings) {
    * lower it, so a simulation is the only honest answer. `canDrop` then
    * carries the weight: an S here would cost something, which is precisely
    * why the work still has to be done.
+   *
+   * Counted (0.3 typesetting): headroom again, on the count alone. Each P
+   * counts towards the five until the count is met, even while the code
+   * interviews hold the subgoal lower; past that, nothing. `rescore` already
+   * scores just this row's half of the subgoal, so `now` is the count.
    */
   const inspect = (place, targetId) => {
     const rating = ratingOf(place);
     const now = rescore(place, null, null);
     const raises = points(rescore(place, targetId, 'P')) > points(now);
+    let canRaise = rating !== 'P';
+    if (place.counted) canRaise = now !== 'P';
+    else if (place.secondLowest) canRaise = raises;
     return {
       label: place.label,
       goalKey: place.goalKey,
       rating,
       atP: rating === 'P',
-      canRaise: place.secondLowest ? raises : rating !== 'P',
+      canRaise,
       canDrop: points(rescore(place, targetId, 'S')) < points(now),
     };
   };
@@ -258,9 +284,9 @@ function assessmentLeverage(id, relations, results, byId, ratings) {
    * wrong -- the work still has to be done and handed in to earn the LG 0
    * grade. Naming the axis says so in one word.
    *
-   * Once that LG 0 subgoal is itself settled at P nothing is owed: a
-   * second-lowest subgoal cannot be raised by a further grade, so there
-   * genuinely is no gain left, on either axis.
+   * Once that LG 0 subgoal is itself settled at P nothing is owed: neither a
+   * second-lowest subgoal nor a met count can be raised by a further grade,
+   * so there genuinely is no gain left, on either axis.
    */
   const helping = partners.filter((p) => p.canHelp);
   const axisOnly = status === 'no-gain'

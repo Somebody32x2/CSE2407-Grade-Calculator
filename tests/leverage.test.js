@@ -158,11 +158,12 @@ test('from a fresh start nothing is written off', () => {
     const st = leverage(a.id, ratings).status;
     statuses[st] = (statuses[st] || 0) + 1;
   });
-  // Everything the second-highest rule scores has headroom to be lifted.
-  assert.strictEqual(statuses['can-help'], 59);
-  // Everything LG 0 scores is unmarked, and the mark it gets can cost
-  // points, so it is pending rather than spent.
-  assert.strictEqual(statuses.pending, 34);
+  // Everything the second-highest rule scores has headroom to be lifted, and
+  // so does every typesetting row: none of the five Ps 0.3 needs is in yet.
+  assert.strictEqual(statuses['can-help'], 76);
+  // The rest of LG 0 is unmarked, and the mark it gets can cost points, so
+  // it is pending rather than spent.
+  assert.strictEqual(statuses.pending, 22);
   assert.strictEqual(statuses.uncounted, 2, 'the two Special Topics rows');
   assert.strictEqual(statuses['no-gain'], undefined, 'nothing is spent on day one');
 });
@@ -174,9 +175,10 @@ test('an assumed S in LG 0 would have written the whole goal off', () => {
   assert.strictEqual(score(assumed).goals['0'].rating, 'S');
   assert.strictEqual(leverage(idOf('Week 1 Studio (LG 0.1)'), assumed).canHelp, false);
 
-  // Left unmarked, LG 0 starts clean and every row still counts.
+  // Left unmarked, the second-lowest subgoals start clean and every row
+  // still counts.
   const real = seeded();
-  assert.strictEqual(score(real).goals['0'].rating, 'P');
+  assert.strictEqual(score(real).goals['0'].subgoals['0.1'].rating, 'P');
   assert.strictEqual(leverage(idOf('Week 1 Studio (LG 0.1)'), real).status, 'pending');
 });
 
@@ -229,6 +231,12 @@ function maxed31() {
   return ratings;
 }
 
+/** 0.3's typesetting rows other than the 3.1 writeup's own. */
+function otherTypesetting() {
+  const own = idOf('Sorting Program Writeup (LG 3.1) Typesetting');
+  return DATA.learningGoals['0'].subgoals['0.3'].pCount.assessments.filter((i) => i !== own);
+}
+
 test('a writeup whose content is maxed is still owed for typesetting', () => {
   const ratings = maxed31();
   assert.strictEqual(score(ratings).goals['3'].subgoals['3.1'].rating, 'P');
@@ -263,14 +271,11 @@ test('a second content subgoal still open outranks the axis', () => {
   assert.deepStrictEqual(lv.axesLeft, [], 'Week 4 Studio (LG 3.2) is still open');
 });
 
-test('once 0.3 is settled at P the writeup really is no gain', () => {
-  // The whole point of second-lowest: a subgoal at P cannot be raised by a
-  // further grade, and with two clean marks banked a third bad one cannot
-  // pull it down either. So there is nothing left for this work to win.
+test('once five typesetting marks are P the writeup really is no gain', () => {
+  // A met count cannot be raised by a further P, and an S cannot take one
+  // away, so there is nothing left for this work to win.
   const ratings = maxed31();
-  const ts = DATA.learningGoals['0'].subgoals['0.3'].assessments;
-  ratings[ts[0]] = 'P';
-  ratings[ts[1]] = 'P';
+  otherTypesetting().slice(0, 5).forEach((i) => { ratings[i] = 'P'; });
   assert.strictEqual(score(ratings).goals['0'].subgoals['0.3'].rating, 'P');
 
   const lv = leverage(idOf('Sorting Program Writeup (LG 3.1)'), ratings);
@@ -279,56 +284,51 @@ test('once 0.3 is settled at P the writeup really is no gain', () => {
   assert.strictEqual(lv.workCanHelp, false);
 });
 
-test('one banked S in 0.3 spends the forgiveness, and the work counts again', () => {
+test('while the count is short, every typesetting mark still counts', () => {
   const ratings = maxed31();
-  const ts = DATA.learningGoals['0'].subgoals['0.3'].assessments;
-  ratings[ts[0]] = 'P';
-  ratings[ts[1]] = 'P';
-  // A weak mark on some *other* typesetting row, leaving this writeup's own
-  // typesetting entry still unmarked.
-  ratings[idOf('Sorting Program Writeup (LG 3.2) Typesetting')] = 'S';
-  // Second-lowest still reads P: one weak mark is forgiven.
-  assert.strictEqual(score(ratings).goals['0'].subgoals['0.3'].rating, 'P');
+  const others = otherTypesetting();
+  others.slice(0, 4).forEach((i) => { ratings[i] = 'P'; });
+  ratings[others[4]] = 'S';
+  assert.strictEqual(score(ratings).goals['0'].subgoals['0.3'].rating, 'D');
 
-  // But a second weak mark would not be, so the next writeup matters again.
   const lv = leverage(idOf('Sorting Program Writeup (LG 3.1)'), ratings);
   assert.deepStrictEqual(lv.axesLeft, ['typesetting']);
+  const own = leverage(idOf('Sorting Program Writeup (LG 3.1) Typesetting'), ratings);
+  assert.strictEqual(own.status, 'can-help', 'the fifth P would make it P');
 });
 
-test('two graded marks only settle 0.3 if both are P', () => {
-  const ts = DATA.learningGoals['0'].subgoals['0.3'].assessments;
-  const writeup = idOf('Sorting Program Writeup (LG 3.1)');
-
-  // Two clean marks: the third can neither lift it nor drop it.
-  const clean = maxed31();
-  clean[ts[0]] = 'P';
-  clean[ts[1]] = 'P';
-  assert.strictEqual(score(clean).goals['0'].subgoals['0.3'].rating, 'P');
-  assert.deepStrictEqual(leverage(writeup, clean).axesLeft, []);
-
-  // One clean and one weak still reads P, but the forgiveness is spent, so
-  // a third weak mark would pull it to D and the work still counts.
-  const spent = maxed31();
-  spent[ts[0]] = 'P';
-  spent[ts[1]] = 'D';
-  assert.strictEqual(score(spent).goals['0'].subgoals['0.3'].rating, 'P');
-  assert.deepStrictEqual(leverage(writeup, spent).axesLeft, ['typesetting']);
+test('a weak typesetting mark never costs anything', () => {
+  const own = idOf('Sorting Program Writeup (LG 3.1) Typesetting');
+  [0, 2, 5].forEach((n) => {
+    const ratings = maxed31();
+    otherTypesetting().slice(0, n).forEach((i) => { ratings[i] = 'P'; });
+    const place = leverage(own, ratings).places.find((p) => p.label === '0.3');
+    assert.strictEqual(place.canDrop, false, n + ' Ps banked');
+    assert.strictEqual(place.canRaise, n < 5, n + ' Ps banked');
+  });
 });
 
 test('a second-lowest subgoal is never raised by one more grade', () => {
-  const ts = DATA.learningGoals['0'].subgoals['0.3'].assessments;
+  const ts = DATA.learningGoals['0'].subgoals['0.4'].assessments;
   [[], ['P'], ['P', 'P'], ['D', 'P'], ['D', 'D', 'P'], ['S', 'P', 'P']].forEach((marks) => {
     const ratings = seeded();
     marks.forEach((m, i) => { ratings[ts[i]] = m; });
-    const before = score(ratings).goals['0'].subgoals['0.3'].rating;
+    const before = score(ratings).goals['0'].subgoals['0.4'].rating;
 
     const after = Object.assign({}, ratings);
     after[ts[marks.length]] = 'P';
-    const raised = score(after).goals['0'].subgoals['0.3'].rating;
+    const raised = score(after).goals['0'].subgoals['0.4'].rating;
 
     assert.strictEqual(raised, before,
       JSON.stringify(marks) + ' was ' + before + ', a further P made it ' + raised);
   });
+});
+
+test('a Typesetting-only Demo row has no content twin', () => {
+  const lv = leverage(idOf('Typesetting-only Demo #1 (LG 0.3)'), seeded());
+  assert.deepStrictEqual(lv.places.map((p) => p.label), ['0.3']);
+  assert.deepStrictEqual(lv.partners, []);
+  assert.strictEqual(lv.status, 'can-help');
 });
 
 test('nothing is owed on an axis once that LG 0 subgoal is itself at P', () => {

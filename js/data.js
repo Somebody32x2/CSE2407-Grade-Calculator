@@ -31,7 +31,12 @@ const ASSESSMENT_DATA = {
             18,
             19,
             20,
-            21
+            21,
+            95,
+            96,
+            97,
+            98,
+            99
           ]
         },
         "0.4": {
@@ -483,6 +488,56 @@ const ASSESSMENT_DATA = {
       "name": "SPaths Program Writeup (LG 8.2) Typesetting",
       "canvasId": "975193",
       "lgLabel": "LG 0.1",
+      "goals": [],
+      "subgoals": [
+        "0.3"
+      ]
+    },
+    {
+      "id": 95,
+      "name": "Typesetting-only Demo #1 (LG 0.3)",
+      "canvasId": "1022838",
+      "lgLabel": "LG 0.3",
+      "goals": [],
+      "subgoals": [
+        "0.3"
+      ]
+    },
+    {
+      "id": 96,
+      "name": "Typesetting-only Demo #2 (LG 0.3)",
+      "canvasId": "1022849",
+      "lgLabel": "LG 0.3",
+      "goals": [],
+      "subgoals": [
+        "0.3"
+      ]
+    },
+    {
+      "id": 97,
+      "name": "Typesetting-only Demo #3 (LG 0.3)",
+      "canvasId": "1022851",
+      "lgLabel": "LG 0.3",
+      "goals": [],
+      "subgoals": [
+        "0.3"
+      ]
+    },
+    {
+      "id": 98,
+      "name": "Typesetting-only Demo #4 (LG 0.3)",
+      "canvasId": "1022852",
+      "lgLabel": "LG 0.3",
+      "goals": [],
+      "subgoals": [
+        "0.3"
+      ]
+    },
+    {
+      "id": 99,
+      "name": "Typesetting-only Demo #5 (LG 0.3)",
+      "canvasId": "1022850",
+      "lgLabel": "LG 0.3",
       "goals": [],
       "subgoals": [
         "0.3"

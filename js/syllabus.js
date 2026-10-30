@@ -20,12 +20,26 @@
  *                proficiency with extra material, added to the total.
  *
  *   syllabus 5.3 The top exam rating is "Application".
+ *
+ *   Typesetting policy update (announced 2026-10-30, replacing 5.2 for
+ *                typesetting): five typesetting marks at 2/2 earn P on LG 0.3,
+ *                two earn D, fewer earn S. Code interviews, the other half of
+ *                0.3, keep the second-lowest; the subgoal takes the lower.
  */
 
 /** Names come from syllabus section 2; membership from each assessment's tag. */
 const LG0_MISSING_SUBGOALS = {
   '0.1': 'Baseline and Tools',
   '0.2': 'Commitment and Quality Feedback',
+};
+
+/** The typesetting policy: how many 2/2 typesetting marks each level takes. */
+const TYPESETTING_POLICY = {
+  subgoal: '0.3',
+  proficient: 5,
+  developing: 2,
+  label: 'typesetting',
+  matches: (a) => /typesetting/i.test(a.name),
 };
 
 // The scoring constants themselves (SECOND_LOWEST_GOALS, SPECIAL_TOPICS_MAX,
@@ -71,6 +85,24 @@ function applySyllabus(data) {
   });
   rebuilt['0'].subgoals = ordered;
 
+  // Every row graded for typesetting is counted under the policy rather than
+  // ranked; whatever else sits in the subgoal keeps the LG 0 rule.
+  const ts = rebuilt['0'].subgoals[TYPESETTING_POLICY.subgoal];
+  if (ts) {
+    const byId = new Map(data.assessments.map((a) => [a.id, a]));
+    const counted = ts.assessments.filter((id) => byId.has(id) && TYPESETTING_POLICY.matches(byId.get(id)));
+    if (counted.length) {
+      rebuilt['0'].subgoals[TYPESETTING_POLICY.subgoal] = Object.assign({}, ts, {
+        pCount: {
+          assessments: counted,
+          proficient: TYPESETTING_POLICY.proficient,
+          developing: TYPESETTING_POLICY.developing,
+          label: TYPESETTING_POLICY.label,
+        },
+      });
+    }
+  }
+
   return { learningGoals: rebuilt, assessments: data.assessments };
 }
 
@@ -84,5 +116,6 @@ if (typeof module !== 'undefined' && module.exports) {
     applySyllabus,
     specialTopicsAssessments,
     LG0_MISSING_SUBGOALS,
+    TYPESETTING_POLICY,
   };
 }

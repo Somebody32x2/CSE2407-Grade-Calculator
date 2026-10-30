@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
 <link rel="icon" href="favicon.svg?v=1" type="image/svg+xml">
-<link rel="stylesheet" href="css/styles.css?v=20">
+<link rel="stylesheet" href="css/styles.css?v=21">
 <script>
   // Set the theme before first paint so the page never flashes the wrong one.
   (function () {
@@ -44,6 +44,15 @@
 </header>
 
 <main>
+
+  <!-- Shown by js/app.js until 20 Nov 2026 (POLICY_NEWS_UNTIL), then stays hidden. -->
+  <aside class="policy-news" data-policy-news hidden aria-labelledby="policy-news-h">
+    <p><span class="news-tag">New rule</span> <b id="policy-news-h">Typesetting is now counted, not ranked.</b>
+      Since 30 Oct, LG&nbsp;0.3 needs <b>five</b> typesetting marks at 2/2 for P and <b>two</b> for
+      D; fewer is S. Missing or weak typesetting marks no longer pull it down. The calculator
+      uses the new rule, and lists the five Typesetting-only Demo assignments (due 2&nbsp;Dec)
+      under 0.3.</p>
+  </aside>
 
   <!-- ============ The 30-point bar ============ -->
   <section class="ladder-section" aria-labelledby="ladder-h">
@@ -104,7 +113,7 @@
         <p class="goals-head__hint">Most things start at S and climb as grades come back.
           LG&nbsp;0 is the exception: it is scored on the second&#8209;<em>lowest</em> of the
           grades you actually have, so its rows start unmarked and stay out of the sum until
-          they are marked.</p>
+          they are marked. Its typesetting marks are simply counted: five at P make 0.3 P.</p>
       </div>
       <div class="goals-head__controls">
         <label class="field">
@@ -195,14 +204,26 @@
 
       <article class="rule">
         <h3>Except LG&nbsp;0, which takes the second-lowest</h3>
-        <p>All four LG&nbsp;0 subgoals are read from the other end &mdash; the second grade
+        <p>LG&nbsp;0 subgoals are read from the other end &mdash; the second grade
           <em>up</em> from the bottom, counting only the ones actually graded. Miss one studio and
           your Collaboration rating holds; miss two and it moves. Professional skills have to hold
           up all semester, not just twice.</p>
-        <p>Two things follow. An LG&nbsp;0 subgoal starts at P and can only be held or pulled
+        <p>Two things follow. Such a subgoal starts at P and can only be held or pulled
           down, never lifted by one more good grade. And a row nobody has marked yet is left
           unmarked rather than assumed S, because an assumed S here is a real grade dragging the
           rating down.</p>
+      </article>
+
+      <article class="rule">
+        <h3>Typesetting counts its P marks <span class="news-tag" data-policy-news hidden>New</span></h3>
+        <p>LG&nbsp;0.3&rsquo;s typesetting marks are not ranked. Count the ones at 2/2:</p>
+        <ul>
+          <li>Five or more &rarr; <b class="chip chip--p">P</b></li>
+          <li>Two to four &rarr; <b class="chip chip--d">D</b></li>
+          <li>Fewer than two &rarr; <b class="chip chip--s">S</b></li>
+        </ul>
+        <p>A weak or missing mark costs nothing. The code interviews in 0.3 still take the
+          second-lowest, and 0.3 takes the lower of the two.</p>
       </article>
 
       <article class="rule">
@@ -266,13 +287,13 @@
 
 <!-- ?v= is bumped whenever these files change, so a browser holding an old
      copy does not mix versions. -->
-<script src="js/data.js?v=20"></script>
-<script src="js/engine.js?v=20"></script>
-<script src="js/syllabus.js?v=20"></script>
-<script src="js/ingest.js?v=20"></script>
-<script src="js/leverage.js?v=20"></script>
-<script src="js/bookmarklet.js?v=20"></script>
-<script src="js/tooltip.js?v=20"></script>
-<script src="js/app.js?v=20"></script>
+<script src="js/data.js?v=21"></script>
+<script src="js/engine.js?v=21"></script>
+<script src="js/syllabus.js?v=21"></script>
+<script src="js/ingest.js?v=21"></script>
+<script src="js/leverage.js?v=21"></script>
+<script src="js/bookmarklet.js?v=21"></script>
+<script src="js/tooltip.js?v=21"></script>
+<script src="js/app.js?v=21"></script>
 </body>
 </html>

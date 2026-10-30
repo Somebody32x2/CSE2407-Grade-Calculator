@@ -41,6 +41,15 @@ function lg0(subgoalId) {
   return DATA.learningGoals['0'].subgoals[subgoalId].assessments;
 }
 
+/** LG 0.3's typesetting rows, which the policy counts rather than ranks. */
+const TYPESETTING = DATA.learningGoals['0'].subgoals['0.3'].pCount.assessments;
+
+/** Mark the first `n` typesetting rows P and the rest `rest`. */
+function withTypesetting(ratings, n, rest = 'D') {
+  TYPESETTING.forEach((id, i) => { ratings[id] = i < n ? 'P' : rest; });
+  return ratings;
+}
+
 function score(ratings, exams = noExams, options) {
   return E.calculateGrades(DATA, ratings, exams, options);
 }
@@ -183,17 +192,18 @@ test('an all-S record earns 0 points and an F', () => {
   assert.strictEqual(r.letterGrade, 'F');
 });
 
-test('an empty record gives every goal the benefit of the doubt', () => {
+test('an empty record gives every goal but LG 0 the benefit of the doubt', () => {
   const r = score(ratingsAll(null));
-  assert.strictEqual(r.lgPoints, 18, 'ungraded goals default to P');
+  assert.strictEqual(r.lgPoints, 16, 'ungraded goals default to P');
+  assert.strictEqual(r.goals['0'].rating, 'S', 'no typesetting marks yet means none of the five');
   assert.strictEqual(r.examPoints, 0);
 });
 
-test('an empty record reports all 18 points as provisional', () => {
+test('an empty record reports all its points as provisional', () => {
   const r = score(ratingsAll(null));
   assert.strictEqual(r.anythingGraded, false);
   assert.strictEqual(r.provisionalGoals, 9);
-  assert.strictEqual(r.provisionalPoints, 18, 'every point rests on the default');
+  assert.strictEqual(r.provisionalPoints, 16, 'every point rests on the default');
   assert.strictEqual(r.provisionalPoints, r.totalPoints);
 });
 
@@ -205,7 +215,7 @@ test('grading one assessment makes that goal stop being provisional', () => {
   assert.strictEqual(r.goals['5'].provisional, false);
   assert.strictEqual(r.goals['4'].provisional, true);
   assert.strictEqual(r.provisionalGoals, 8);
-  assert.strictEqual(r.provisionalPoints, 16);
+  assert.strictEqual(r.provisionalPoints, 14);
 });
 
 test('a graded exam counts as evidence even with no assessments graded', () => {
@@ -243,8 +253,7 @@ test('a corrupted exam rating scores 0 instead of NaN', () => {
 });
 
 test('LG0 at D caps an otherwise perfect record at B+', () => {
-  const ratings = ratingsAll('P');
-  DATA.learningGoals['0'].subgoals['0.3'].assessments.forEach((id) => { ratings[id] = 'D'; });
+  const ratings = withTypesetting(ratingsAll('P'), 2);
   const r = score(ratings, allExamsA);
   assert.strictEqual(r.goals['0'].rating, 'D');
   assert.strictEqual(r.totalPoints, 29);
@@ -271,8 +280,7 @@ test('the next rung reports the points still needed', () => {
 });
 
 test('the next rung flags when LG0 blocks it', () => {
-  const ratings = ratingsAll('P');
-  DATA.learningGoals['0'].subgoals['0.3'].assessments.forEach((id) => { ratings[id] = 'D'; });
+  const ratings = withTypesetting(ratingsAll('P'), 2);
   const r = score(ratings, { exam1: 'A', exam2: 'A', exam3: 'B' });
   assert.strictEqual(r.totalPoints, 28);
   assert.strictEqual(r.letterGrade, 'B+');
@@ -350,6 +358,53 @@ test('the restored subgoals can now sink LG 0', () => {
   assert.strictEqual(r.letterGrade, 'B+', 'LG0 = S loses 2 points and trips the gate');
 });
 
+// --- The typesetting policy (LG 0.3) -------------------------------------
+
+test('typesetting counts every writeup and demo row, not the code interviews', () => {
+  const names = TYPESETTING.map((id) => DATA.assessments.find((a) => a.id === id).name);
+  assert.ok(names.every((n) => /typesetting/i.test(n)), names.join(' | '));
+  assert.strictEqual(names.filter((n) => /Typesetting-only Demo/.test(n)).length, 5);
+  const rest = lg0('0.3').filter((id) => TYPESETTING.indexOf(id) < 0)
+    .map((id) => DATA.assessments.find((a) => a.id === id).name);
+  assert.deepStrictEqual(rest, ['Code interview 1 (LG 0.3)', 'Code interview 2 (LG 0.3)']);
+});
+
+test('five typesetting marks at P make 0.3 P, two make D, fewer make S', () => {
+  [[0, 'S'], [1, 'S'], [2, 'D'], [4, 'D'], [5, 'P'], [7, 'P']].forEach(([n, want]) => {
+    const r = score(withTypesetting(ratingsAll('P'), n));
+    assert.strictEqual(r.goals['0'].subgoals['0.3'].rating, want, n + ' at P');
+  });
+});
+
+test('missing or weak typesetting marks cost nothing once five are P', () => {
+  const missing = withTypesetting(ratingsAll('P'), 5, null);
+  assert.strictEqual(score(missing).goals['0'].subgoals['0.3'].rating, 'P', 'unsubmitted');
+  const weak = withTypesetting(ratingsAll('P'), 5, 'S');
+  assert.strictEqual(score(weak).goals['0'].subgoals['0.3'].rating, 'P', 'graded S');
+});
+
+test('the code interviews keep the second-lowest, and 0.3 takes the lower half', () => {
+  const ratings = withTypesetting(ratingsAll('P'), 5);
+  const [one, two] = lg0('0.3').filter((id) => TYPESETTING.indexOf(id) < 0);
+  ratings[one] = 'S';
+  assert.strictEqual(score(ratings).goals['0'].subgoals['0.3'].rating, 'P',
+    'one weak interview is forgiven, as before');
+  ratings[two] = 'S';
+  assert.strictEqual(score(ratings).goals['0'].subgoals['0.3'].rating, 'S',
+    'two weak interviews sink 0.3 however good the typesetting');
+  ratings[one] = 'P';
+  ratings[two] = 'P';
+  withTypesetting(ratings, 3);
+  assert.strictEqual(score(ratings).goals['0'].subgoals['0.3'].rating, 'D', 'the count is the lower half now');
+});
+
+test('lifts-to-P for 0.3 counts the typesetting Ps still missing', () => {
+  const r = score(withTypesetting(ratingsAll('P'), 3));
+  assert.strictEqual(r.goals['0'].subgoals['0.3'].liftsToP, 2);
+  assert.strictEqual(r.goals['0'].subgoals['0.3'].pCount.have, 3);
+  assert.strictEqual(score(withTypesetting(ratingsAll('P'), 6)).goals['0'].subgoals['0.3'].liftsToP, null);
+});
+
 // --- Special Topics (syllabus 6) -------------------------------------------
 
 test('Special Topics adds up to 2 points on top of the 30', () => {
@@ -368,8 +423,7 @@ test('Special Topics scores like any other rating', () => {
 });
 
 test('Special Topics cannot buy past the LG 0 gate', () => {
-  const ratings = ratingsAll('P');
-  lg0('0.3').forEach((id) => { ratings[id] = 'D'; });
+  const ratings = withTypesetting(ratingsAll('P'), 2);
   assert.strictEqual(score(ratings, allExamsA).goals['0'].rating, 'D');
   assert.strictEqual(score(ratings, allExamsA, { specialTopics: 'P' }).totalPoints, 31);
   assert.strictEqual(score(ratings, allExamsA, { specialTopics: 'P' }).letterGrade, 'B+');

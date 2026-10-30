@@ -282,6 +282,25 @@ main {
 }
 .ladder-section { box-shadow: var(--shadow-lg); padding: 26px 24px 20px; }
 
+/* ------------------------------------------- dated policy announcement ---- */
+
+/* Revealed by app.js only until POLICY_NEWS_UNTIL; `hidden` must win. */
+.policy-news {
+  background: var(--accent-soft);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  padding: 12px 16px;
+  font-size: .875rem; color: var(--ink);
+}
+.policy-news[hidden], .news-tag[hidden] { display: none; }
+.policy-news p { max-width: 90ch; }
+.news-tag {
+  display: inline-block; vertical-align: .1em;
+  font-size: .6875rem; font-weight: 700; letter-spacing: .02em; text-transform: uppercase;
+  color: var(--accent-ink); background: var(--accent);
+  border-radius: 4px; padding: .1rem .4rem;
+}
+
 /* ------------------------------------------------- the 30-point ladder ---- */
 
 .ladder-head {

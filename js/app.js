@@ -114,6 +114,22 @@
     return set;
   })();
 
+  /**
+   * The typesetting policy changed on 2026-10-30. For three weeks the page
+   * calls that out -- the banner, the "new rule" tags -- and then the rule
+   * simply reads as the rule. Local midnight, so it shows through 20 Nov.
+   */
+  var POLICY_NEWS_UNTIL = new Date(2026, 10, 21);
+  function policyNewsShowing() { return Date.now() < POLICY_NEWS_UNTIL.getTime(); }
+
+  /** Unhide the static policy notices while they are still news. */
+  function revealPolicyNews() {
+    var showing = policyNewsShowing();
+    document.querySelectorAll('[data-policy-news]').forEach(function (node) {
+      node.hidden = !showing;
+    });
+  }
+
   /** Assessments that can actually move the grade. */
   function gradableIds() {
     return Array.from(countedIds);
@@ -289,7 +305,8 @@
    * LG 0 would read S all semester and the A-range gate could never open
    * until the very last studio was marked. The rule is second-lowest of the
    * grades you actually have, so an unmarked row is left unmarked and the
-   * engine leaves it out.
+   * engine leaves it out. (LG 0.3's typesetting is counted instead, where an
+   * unmarked row and an S both simply are not a P; unmarked reads truer.)
    */
   function seedRatings() {
     DATA.assessments.forEach(function (a) {
@@ -487,11 +504,7 @@
         items.push({
           where: 'LG ' + key + '.' + sg.id.split('.')[1],
           what: sg.name + ' sits at ' + sg.rating + '.',
-          detail: sg.graded === 0
-            ? 'No grades recorded.'
-            : (sg.liftsToP
-              ? 'Raise ' + sg.liftsToP + ' more ' + plural(sg.liftsToP, 'grade') + ' to P.'
-              : 'Already clear.'),
+          detail: blockerDetail(sg),
           goalKey: key,
           weight: sg.rating === 'S' ? 0 : 1,
         });
@@ -553,6 +566,27 @@
       li.appendChild(jump);
       host.appendChild(li);
     });
+  }
+
+  /** What would lift one subgoal, for its line in the blockers list. */
+  function blockerDetail(sg) {
+    if (sg.pCount) {
+      var parts = [];
+      var c = sg.pCount;
+      if (c.rating !== 'P') {
+        var more = c.proficient - c.have;
+        parts.push(c.have + ' of ' + c.proficient + ' ' + c.label + ' marks at P; '
+          + more + ' more to go.');
+      }
+      if (sg.ranked.rating !== 'P') {
+        parts.push('The code interviews read ' + sg.ranked.rating + (parts.length ? ' as well.' : '.'));
+      }
+      return parts.join(' ');
+    }
+    if (sg.graded === 0) return 'No grades recorded.';
+    return sg.liftsToP
+      ? 'Raise ' + sg.liftsToP + ' more ' + plural(sg.liftsToP, 'grade') + ' to P.'
+      : 'Already clear.';
   }
 
   /* ------------------------------------------------------- render: goals -- */
@@ -852,6 +886,38 @@
     return rule + state_;
   }
 
+  /**
+   * Plain-English note for a subgoal that counts P grades (LG 0.3).
+   *
+   * The point of the policy is that a missing or weak writeup costs nothing,
+   * so the note leads with that, then says how far along the count is and
+   * what the code interviews -- still second-lowest -- are doing.
+   */
+  function countNote(scored) {
+    var c = scored.pCount;
+    var text = 'Typesetting is counted, not ranked: ' + c.proficient + ' marks at P make it P, '
+      + c.developing + ' make D, fewer is S. A weak or missing one costs nothing, so you do not '
+      + 'need all ' + c.total + '.';
+
+    if (c.have >= c.proficient) {
+      text += ' You have ' + c.have + ' at P, so typesetting is done.';
+    } else {
+      text += ' ' + c.have + ' of ' + c.proficient + ' so far';
+      text += c.have < c.developing
+        ? ' — ' + (c.developing - c.have) + ' more for D, ' + (c.proficient - c.have) + ' for P.'
+        : ' — ' + (c.proficient - c.have) + ' more for P.';
+      text += ' Short of writeups? The Typesetting-only Demo rows take any other typeset sample.';
+    }
+
+    var r = scored.ranked;
+    if (r.total) {
+      text += ' The code interviews still take the second-lowest'
+        + (r.graded === 0 ? ' and count as P until marked' : ' and read ' + r.rating)
+        + '; the subgoal takes the lower of the two.';
+    }
+    return text;
+  }
+
   function subgoalBlock(goalKey, subgoalId, subgoal, scored) {
     var block = el('div', 'subgoal');
 
@@ -859,14 +925,20 @@
     head.appendChild(el('span', 'subgoal__code', subgoalId));
     head.appendChild(el('span', 'subgoal__name', subgoal.name));
     head.appendChild(Object.assign(el('b', chipClass(scored.rating), scored.rating), {}));
-    if (scored.useSecondLowest) {
+    if (scored.pCount) {
+      head.appendChild(el('span', 'subgoal__flag',
+        scored.pCount.proficient + ' ' + scored.pCount.label + ' at P'));
+      if (policyNewsShowing()) head.appendChild(el('span', 'news-tag', 'new rule'));
+    } else if (scored.useSecondLowest) {
       head.appendChild(el('span', 'subgoal__flag', 'second-lowest'));
     }
     head.appendChild(el('span', 'subgoal__basis',
       scored.graded + ' of ' + scored.total + ' graded · ' + scored.basis));
     block.appendChild(head);
 
-    if (scored.useSecondLowest) {
+    if (scored.pCount) {
+      block.appendChild(el('p', 'subgoal__note', countNote(scored)));
+    } else if (scored.useSecondLowest) {
       block.appendChild(el('p', 'subgoal__note', secondLowestNote(subgoal, scored)));
     }
 
@@ -1371,7 +1443,9 @@
       official.className = differ.length ? 'sync-official sync-official--differs' : 'sync-official';
       official.textContent = differ.length
         ? 'Your instructors have recorded a rating that differs from what this works out: '
-          + differ.join(', ') + '. Theirs is the real one — ask them about the difference.'
+          + differ.join(', ') + '. Those Canvas rows are filled in by hand from time to time, so '
+          + 'they can lag behind recent grades and the new typesetting rule; if a difference '
+          + 'lasts, ask them about it.'
         : 'Matches the ratings your instructors recorded for ' + agree.length + ' '
           + plural(agree.length, 'goal') + '.';
     }
@@ -1578,6 +1652,7 @@
     applyTheme(document.documentElement.dataset.theme || 'auto');
     restore();
     seedRatings();
+    revealPolicyNews();
     wire();
     repaint();
     if (!consumeHashImport()) pollSync(false);

@@ -19,7 +19,7 @@ No build step, no dependencies.
 
 ```sh
 npm start        # http://localhost:8080
-npm test         # 160 tests
+npm test         # 166 tests
 ```
 
 `npm start` runs the small Node server in `server/`, which serves the page and
@@ -51,6 +51,14 @@ Ratings aggregate upward:
   among the assessments actually graded. Professional skills have to hold up
   across the semester, not just twice. Miss one studio and your Collaboration
   rating holds; miss two and it moves.
+- **LG 0.3's typesetting marks** are the exception to that (policy update of
+  30 Oct 2026): they are counted, not ranked. Five typesetting marks at P make
+  P, two make D, fewer is S, so a missing or weak writeup costs nothing. The
+  five "Typesetting-only Demo" assignments count here too. The code
+  interviews, the rest of 0.3, keep the second-lowest, and 0.3 takes the
+  lower of the two halves. Until 20 Nov the page carries a banner and "new
+  rule" tags about the change; after that they stay hidden
+  (`POLICY_NEWS_UNTIL` in `js/app.js`).
 - **A goal's global assessments** (its zyBooks reading) take the *lowest*
   rating, except that an S is relaxed to a D.
 - **A learning goal** is the highest level *every* subgoal and its global
@@ -71,14 +79,18 @@ assumed S is not neutral — it is a grade dragging the subgoal down, and with
 every row assumed S the goal reads S all semester and the A-range gate can
 never open. So LG 0 rows start genuinely unmarked and the engine leaves them
 out, which is what "second-lowest of the grades you have" means. The
-consequence is worth knowing: an LG 0 subgoal starts at P and can only be held
-or pulled down. One more good grade never lifts it.
+consequence is worth knowing: a second-lowest subgoal starts at P and can only
+be held or pulled down. One more good grade never lifts it. LG 0.3 is the
+exception again: with no typesetting marks at P its count is zero, so it starts
+at S and climbs with each P until it reaches five.
 
 That asymmetry drives the "can this still change my grade?" analysis too. For
 second-highest subgoals the question is headroom — is the subgoal below P, and
 could this grade contribute to lifting it. For second-lowest there is no
 headroom to speak of, so the app rescores the subgoal twice, once with the
-assessment at P and once at S, and reports what actually moves.
+assessment at P and once at S, and reports what actually moves. In 0.3 each
+row is rescored against its own half, so a typesetting row counts while fewer
+than five are P, and a code interview is judged by the second-lowest alone.
 
 ## Reading the bar
 

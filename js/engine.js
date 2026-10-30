@@ -147,6 +147,73 @@ function liftsNeeded(ratings, useSecondLowest) {
 }
 
 /**
+ * Rating from a count of P grades, for the typesetting policy (see
+ * syllabus.js): `need.proficient` Ps make P, `need.developing` make D, fewer
+ * is S. Anything below P neither helps nor hurts, so a missing or weak mark
+ * costs nothing and nothing has to be left out.
+ */
+function pCountRating(ratings, need) {
+  const have = ratings.filter((r) => r === 'P').length;
+  let rating = 'S';
+  if (have >= need.proficient) rating = 'P';
+  else if (have >= need.developing) rating = 'D';
+  return {
+    rating,
+    basis: `${Math.min(have, need.proficient)} of ${need.proficient} ${need.label} at P`,
+    graded: ratings.length,
+    have,
+  };
+}
+
+/**
+ * Rate one subgoal.
+ *
+ * A subgoal may carry `pCount: { assessments, proficient, developing, label }`.
+ * Those assessments are rated by pCountRating, the rest by the subgoal's usual
+ * rule, and the subgoal takes the lower of the two. With no `pCount` this is
+ * subgoalRating on the graded assessments.
+ *
+ * @param {object}   subgoal          { assessments, pCount? }
+ * @param {function} ratingOf         id -> 'P' | 'D' | 'S' | null
+ * @param {boolean}  useSecondLowest
+ */
+function rateSubgoal(subgoal, ratingOf, useSecondLowest) {
+  const gradedOnly = (ids) => ids.map(ratingOf).filter((r) => r !== null);
+  const count = subgoal.pCount;
+  if (!count) {
+    const graded = gradedOnly(subgoal.assessments);
+    return Object.assign(subgoalRating(graded, useSecondLowest), {
+      liftsToP: liftsNeeded(graded, useSecondLowest),
+    });
+  }
+
+  const counted = new Set(count.assessments);
+  const rankedIds = subgoal.assessments.filter((id) => !counted.has(id));
+  const rankedGraded = gradedOnly(rankedIds);
+  const ranked = Object.assign(subgoalRating(rankedGraded, useSecondLowest), {
+    total: rankedIds.length,
+  });
+  const tally = Object.assign(pCountRating(gradedOnly(count.assessments), count), {
+    total: count.assessments.length,
+    proficient: count.proficient,
+    developing: count.developing,
+    label: count.label,
+  });
+
+  const rating = RATING_POINTS[tally.rating] <= RATING_POINTS[ranked.rating] ? tally.rating : ranked.rating;
+  const countLifts = tally.rating === 'P' ? 0 : count.proficient - tally.have;
+  const rankedLifts = liftsNeeded(rankedGraded, useSecondLowest) || 0;
+  return {
+    rating,
+    basis: rankedIds.length ? `${tally.basis}; others ${ranked.basis}` : tally.basis,
+    graded: tally.graded + ranked.graded,
+    liftsToP: countLifts + rankedLifts || null,
+    pCount: tally,
+    ranked,
+  };
+}
+
+/**
  * Score a full set of ratings.
  *
  * @param {object} data           ASSESSMENT_DATA
@@ -166,17 +233,14 @@ function calculateGrades(data, ratings, examRatings, options = {}) {
   let lgPoints = 0;
 
   for (const [goalKey, goal] of Object.entries(data.learningGoals)) {
-    const goalUsesSecondLowest = secondLowestGoals.includes(goalKey);
+    const useSecondLowest = secondLowestGoals.includes(goalKey);
     const subgoals = {};
     for (const [subgoalId, subgoal] of Object.entries(goal.subgoals || {})) {
-      const graded = gradedOnly(subgoal.assessments);
-      const useSecondLowest = goalUsesSecondLowest;
-      subgoals[subgoalId] = Object.assign(subgoalRating(graded, useSecondLowest), {
+      subgoals[subgoalId] = Object.assign(rateSubgoal(subgoal, ratingOf, useSecondLowest), {
         id: subgoalId,
         name: subgoal.name,
         total: subgoal.assessments.length,
         useSecondLowest,
-        liftsToP: liftsNeeded(graded, useSecondLowest),
       });
     }
 
@@ -321,6 +385,8 @@ if (typeof module !== 'undefined' && module.exports) {
     calculateGrades,
     gradeFromPoints,
     subgoalRating,
+    rateSubgoal,
+    pCountRating,
     globalRating,
     goalRating,
     liftsNeeded,
