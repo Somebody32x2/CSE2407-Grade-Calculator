@@ -114,6 +114,28 @@
     return set;
   })();
 
+  /** Assessments rated by counting P marks (LG 0.3's typesetting). */
+  var COUNTED_IDS = (function () {
+    var set = new Set();
+    Object.values(DATA.learningGoals).forEach(function (goal) {
+      Object.values(goal.subgoals || {}).forEach(function (sg) {
+        if (sg.pCount) sg.pCount.assessments.forEach(function (id) { set.add(id); });
+      });
+    });
+    return set;
+  })();
+
+  var isTypesettingDemo = function (a) { return /typesetting-only demo/i.test(a.name); };
+
+  /** The scored counted subgoal (0.3), for chips that quote its count. */
+  function countedSubgoal() {
+    var found = null;
+    Object.values(results.goals).forEach(function (goal) {
+      Object.values(goal.subgoals).forEach(function (sg) { if (sg.pCount) found = sg; });
+    });
+    return found;
+  }
+
   /**
    * The typesetting policy changed on 2026-10-30. For three weeks the page
    * calls that out -- the banner, the "new rule" tags -- and then the rule
@@ -459,7 +481,9 @@
         : 'Open · nothing marked against LG 0 yet';
       gate.className = 'gate gate--open';
     } else {
-      gate.textContent = 'Closed · LG 0 is ' + results.lg0Rating + ', so B+ is the ceiling';
+      var why = lg0Holdback();
+      gate.textContent = 'Closed · LG 0 is ' + results.lg0Rating
+        + (why ? ' (' + why + ')' : '') + ', so B+ is the ceiling';
       gate.className = 'gate gate--closed';
     }
 
@@ -486,6 +510,20 @@
       Object.assign(el('b'), { textContent: rung.grade }),
       rung.blockedByLG0 ? ' — and LG 0 has to be P as well.' : '.',
     );
+  }
+
+  /** Which LG 0 subgoals hold it below P, in a few words each. */
+  function lg0Holdback() {
+    return Object.values(results.goals['0'].subgoals)
+      .filter(function (sg) { return sg.rating !== 'P'; })
+      .map(function (sg) {
+        if (sg.pCount && sg.pCount.rating !== 'P') {
+          return sg.id + ': ' + sg.pCount.have + ' of ' + sg.pCount.proficient + ' '
+            + sg.pCount.label + ' marks at P';
+        }
+        return sg.id + ' is ' + sg.rating;
+      })
+      .join('; ');
   }
 
   /* ---------------------------------------------------- render: blockers -- */
@@ -576,7 +614,7 @@
       if (c.rating !== 'P') {
         var more = c.proficient - c.have;
         parts.push(c.have + ' of ' + c.proficient + ' ' + c.label + ' marks at P; '
-          + more + ' more to go.');
+          + more + ' more to go. Any typeset writeup counts, including the demo rows.');
       }
       if (sg.ranked.rating !== 'P') {
         parts.push('The code interviews read ' + sg.ranked.rating + (parts.length ? ' as well.' : '.'));
@@ -686,6 +724,36 @@
       flags.push(f);
     }
 
+    // Typesetting is counted, so a mark below P here is not a penalty, only
+    // not one of the five. Say so on exactly those rows, or a column of red S
+    // reads as damage. Unmarked rows need no chip: the group label covers it.
+    var counted = COUNTED_IDS.has(assessment.id) && countedSubgoal();
+    var mark = state.ratings[assessment.id];
+    if (counted && counted.pCount.rating !== 'P' && (mark === 'D' || mark === 'S')) {
+      var cf = el('span', 'flag flag--also', 'no penalty');
+      cf.setAttribute('data-tip', 'Typesetting is counted, not ranked: only 2/2 marks count, '
+        + counted.pCount.proficient + ' of them for P (you have ' + counted.pCount.have + '). '
+        + 'This one is below 2/2, so it simply is not one of them; it does not pull '
+        + counted.id + ' down.'
+        + (!isTypesettingDemo(assessment) ? ' A resubmission at 2/2 would count.' : ''));
+      flags.push(cf);
+    }
+    if (isTypesettingDemo(assessment) && mark !== 'P') {
+      // Once the five are in, a demo is simply not needed: one chip, and no
+      // "no gain" lecture about doing the work anyway.
+      if (counted && counted.pCount.rating === 'P') {
+        var nn = el('span', 'flag flag--also', 'not needed');
+        nn.setAttribute('data-tip', counted.id + ' already has its ' + counted.pCount.proficient
+          + ' 2/2 typesetting marks, so the Typesetting-only Demos are not needed.');
+        return { flags: [nn], leverage: lv };
+      }
+      var of = el('span', 'flag flag--also', 'optional');
+      of.setAttribute('data-tip', 'Only for typesetting, due 2 Dec on Gradescope. Submit one only '
+        + 'if your regular writeups will not reach five 2/2 typesetting marks. A missing one costs '
+        + 'nothing.');
+      flags.push(of);
+    }
+
     // One chip for all the other places this piece of work is graded, rather
     // than one per partner: the row is dense enough already.
     if (lv.partners.length) {
@@ -715,34 +783,67 @@
       // than this one. Say which axis, because that is the actionable part.
       var owed = lv.axesLeft.join(' and ');
       var where = [];
+      var markedBelow = false;
       lv.stillOwedTo.forEach(function (partner) {
+        if (partner.rating) markedBelow = true;
         partner.places.forEach(function (p) {
           if (!p.atP && where.indexOf(p.label) < 0) where.push(p.label);
         });
       });
       var ax = el('span', 'flag flag--axis', 'only ' + owed);
+      var tsCount = lv.axesLeft.indexOf('typesetting') >= 0 ? countedSubgoal() : null;
       ax.setAttribute('data-tip',
         'The content side of this is already at P, so the rating here cannot rise \u2014 but the '
         + 'same work is marked again for ' + owed + ' in LG 0'
-        + (where.length ? ' (' + where.join(', ') + ', not yet at P)' : '')
-        + '. You still have to do it and hand it in to earn that grade.');
+        + (where.length ? ' (' + where.join(', ') + ', not yet at P)' : '') + '. '
+        + (tsCount
+          ? (markedBelow
+            ? 'Its typesetting mark is below 2/2; a resubmission at 2/2 would be one of the '
+            : 'A 2/2 typesetting mark on it would be one of the ')
+            + tsCount.pCount.proficient + ' that ' + tsCount.id + ' needs (you have '
+            + tsCount.pCount.have + ').'
+          : 'You still have to do it and hand it in to earn that grade.'));
       flags.push(ax);
     } else if (lv.status === 'no-gain') {
       // "here" matters: the same work is often still owed on another row, and
       // a bare "no gain" reads as "skip this", which would be wrong.
       var note = el('span', 'flag flag--spent', lv.workCanHelp ? 'no gain here' : 'no gain');
-      note.setAttribute('data-tip', (lv.workCanHelp
-        ? 'Every subgoal this counts in is already at P, so raising it here changes nothing '
-          + '\u2014 but the same work still counts elsewhere, see the \u201calso\u201d flag. '
-        : 'Every subgoal this counts in is already at P, so this can no longer change your '
-          + 'grade. ')
-        + 'Do it anyway: the point of the work is the understanding it builds, and the later '
+      note.setAttribute('data-tip', noGainReason(assessment, lv)
+        + (lv.workCanHelp ? ' The same work still counts elsewhere, see the \u201calso\u201d flag.' : '')
+        + ' Do it anyway: the point of the work is the understanding it builds, and the later '
         + 'material assumes you have it. A grade that has stopped moving is not the same as '
         + 'work that has stopped mattering.');
       flags.push(note);
     }
 
     return { flags: flags, leverage: lv };
+  }
+
+  /**
+   * Why a row can no longer move anything, accurately. Usually every subgoal
+   * it counts in is at P; in LG 0 it can also be a subgoal held below P by
+   * something this row cannot touch, and saying "already at P" there is false.
+   */
+  function noGainReason(assessment, lv) {
+    var below = lv.places.filter(function (p) { return !p.atP; });
+    if (!below.length) {
+      return 'Every subgoal this counts in is already at P, so raising it changes nothing.';
+    }
+    return below.map(function (p) {
+      var sg = results.goals[p.goalKey].subgoals[p.label];
+      if (sg && sg.pCount && COUNTED_IDS.has(assessment.id)) {
+        return p.label + ' already has its ' + sg.pCount.proficient + ' 2/2 '
+          + sg.pCount.label + ' marks; what holds it at ' + sg.rating + ' is the rest of it.';
+      }
+      if (sg && sg.pCount) {
+        return 'The code interviews already read ' + sg.ranked.rating + ', and under the '
+          + 'second-lowest one more mark can neither lift nor lower that. ' + p.label
+          + ' sits at ' + sg.rating + ' because of its ' + sg.pCount.label + ' count ('
+          + sg.pCount.have + ' of ' + sg.pCount.proficient + ' at P).';
+      }
+      return 'Under the second-lowest, one more mark can neither lift nor lower ' + p.label
+        + ', which sits at ' + p.rating + '.';
+    }).join(' ');
   }
 
   function assessmentRow(assessment, opts) {
@@ -895,25 +996,23 @@
    */
   function countNote(scored) {
     var c = scored.pCount;
-    var text = 'Typesetting is counted, not ranked: ' + c.proficient + ' marks at P make it P, '
-      + c.developing + ' make D, fewer is S. A weak or missing one costs nothing, so you do not '
+    var text = 'Typesetting is counted, not ranked: ' + c.proficient + ' marks at 2/2 make it P, '
+      + c.developing + ' make D, fewer is S. Weak or missing marks cost nothing, so you do not '
       + 'need all ' + c.total + '.';
 
     if (c.have >= c.proficient) {
-      text += ' You have ' + c.have + ' at P, so typesetting is done.';
+      text += ' You have ' + c.have + ', so typesetting is done.';
     } else {
-      text += ' ' + c.have + ' of ' + c.proficient + ' so far';
+      text += ' You have ' + c.have;
       text += c.have < c.developing
-        ? ' — ' + (c.developing - c.have) + ' more for D, ' + (c.proficient - c.have) + ' for P.'
-        : ' — ' + (c.proficient - c.have) + ' more for P.';
-      text += ' Short of writeups? The Typesetting-only Demo rows take any other typeset sample.';
+        ? ': ' + (c.developing - c.have) + ' more for D, ' + (c.proficient - c.have) + ' for P.'
+        : ': ' + (c.proficient - c.have) + ' more for P.';
+      text += ' Short of writeups? Submit a Typesetting-only Demo (due 2 Dec).';
     }
 
-    var r = scored.ranked;
-    if (r.total) {
-      text += ' The code interviews still take the second-lowest'
-        + (r.graded === 0 ? ' and count as P until marked' : ' and read ' + r.rating)
-        + '; the subgoal takes the lower of the two.';
+    if (scored.ranked.total) {
+      text += ' The code interviews are still read second-lowest, and ' + scored.id
+        + ' takes the lower of the two groups below.';
     }
     return text;
   }
@@ -926,14 +1025,20 @@
     head.appendChild(el('span', 'subgoal__name', subgoal.name));
     head.appendChild(Object.assign(el('b', chipClass(scored.rating), scored.rating), {}));
     if (scored.pCount) {
-      head.appendChild(el('span', 'subgoal__flag',
-        scored.pCount.proficient + ' ' + scored.pCount.label + ' at P'));
+      var flag = el('span', 'subgoal__flag', 'counted');
+      flag.setAttribute('data-tip', 'Typesetting marks are counted, not ranked: '
+        + scored.pCount.proficient + ' at 2/2 for P, ' + scored.pCount.developing + ' for D.');
+      head.appendChild(flag);
       if (policyNewsShowing()) head.appendChild(el('span', 'news-tag', 'new rule'));
-    } else if (scored.useSecondLowest) {
-      head.appendChild(el('span', 'subgoal__flag', 'second-lowest'));
+      head.appendChild(el('span', 'subgoal__basis', scored.pCount.label + ' '
+        + Math.min(scored.pCount.have, scored.pCount.proficient) + ' of '
+        + scored.pCount.proficient + ' at P · interviews '
+        + (scored.ranked.graded ? scored.ranked.rating : 'unmarked')));
+    } else {
+      if (scored.useSecondLowest) head.appendChild(el('span', 'subgoal__flag', 'second-lowest'));
+      head.appendChild(el('span', 'subgoal__basis',
+        scored.graded + ' of ' + scored.total + ' graded · ' + scored.basis));
     }
-    head.appendChild(el('span', 'subgoal__basis',
-      scored.graded + ' of ' + scored.total + ' graded · ' + scored.basis));
     block.appendChild(head);
 
     if (scored.pCount) {
@@ -942,11 +1047,27 @@
       block.appendChild(el('p', 'subgoal__note', secondLowestNote(subgoal, scored)));
     }
 
-    var rows = el('div', 'rows');
-    subgoal.assessments.forEach(function (id) {
-      if (byId[id]) rows.appendChild(assessmentRow(byId[id]));
+    // A counted subgoal is two rules side by side; list each half under its
+    // own label so the rows read against the right one.
+    var groups = scored.pCount
+      ? [
+        { label: 'Code interviews · second-lowest · read '
+          + (scored.ranked.graded ? scored.ranked.rating : 'P until marked'),
+          ids: subgoal.assessments.filter(function (id) { return !COUNTED_IDS.has(id); }) },
+        { label: 'Typesetting · ' + scored.pCount.have + ' of ' + scored.pCount.proficient
+          + ' at 2/2 → ' + scored.pCount.rating,
+          ids: subgoal.assessments.filter(function (id) { return COUNTED_IDS.has(id); }) },
+      ]
+      : [{ label: null, ids: subgoal.assessments }];
+    groups.forEach(function (group) {
+      if (!group.ids.length) return;
+      if (group.label) block.appendChild(el('p', 'rows__label', group.label));
+      var rows = el('div', 'rows');
+      group.ids.forEach(function (id) {
+        if (byId[id]) rows.appendChild(assessmentRow(byId[id]));
+      });
+      block.appendChild(rows);
     });
-    block.appendChild(rows);
     return block;
   }
 

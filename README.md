@@ -127,13 +127,23 @@ Each assessment row is flagged:
   marked for content in its own LG and for typesetting in LG 0.3; every studio
   is marked for content in its LG and for participation in LG 0.4. The chip
   turns green when that other half can still raise your grade.
-- **`no gain`** — every subgoal this assessment counts in is already at P, so
-  raising it changes nothing. The row dims.
+- **`no gain`** — nothing this assessment could score would move any subgoal it
+  counts in: usually because they are all at P, and in LG 0 sometimes because
+  the subgoal is held by something else (the tooltip says which). The row dims.
+- **`no penalty`** — a typesetting mark below 2/2 while 0.3 still needs its
+  five. It is not one of them, and it costs nothing.
+- **`optional`** / **`not needed`** — on the Typesetting-only Demo rows: only
+  worth submitting if regular writeups will not reach five 2/2 marks, and
+  pointless once they have.
 
 The two together are the useful bit. `Week 4 Studio (LG 3.1)` may show
 `also 0.4, 3.2` and `no gain`: the studio cannot help LG 3.1 any more, but
 turning up still counts for Collaboration. `Knowledge Check (LG 3.1)` showing
 `no gain` with no `also` chip is genuinely spent.
+
+LG 0.3 lists its rows in two labelled groups, code interviews and typesetting,
+each with what it currently reads, because the two halves follow different
+rules and the subgoal takes the lower.
 
 A line above the list totals it up, and **Hide what can't change the grade**
 strips those rows so what is left is only work that still pays.

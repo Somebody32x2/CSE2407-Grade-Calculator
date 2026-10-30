@@ -719,6 +719,12 @@ main {
 .flag--spent { background: var(--d-soft); color: var(--d-ink); }
 /* Content is maxed, but the work is still owed on an LG 0 axis. */
 .flag--axis { background: var(--axis-soft); color: var(--axis-ink); }
+/* Sub-headings splitting a counted subgoal (0.3) into its two halves. */
+.rows__label {
+  font-size: .6875rem; font-weight: 600; letter-spacing: .02em;
+  color: var(--ink-3); margin: 10px 0 2px;
+}
+.rows__label:has(+ .rows:not(:has(.row:not([hidden])))) { display: none; }
 
 .row--spent .row__name { color: var(--ink-3); }
 
