@@ -6,9 +6,13 @@
  * matched up reliably. Update this when the course updates its assessments.
  *
  * Shape:
- *   learningGoals[goalNum].subgoals[subgoalId].assessments -> assessment ids
- *   learningGoals[goalNum].global_assessments              -> assessment ids
+ *   learningGoals[goalKey].subgoals[subgoalId].assessments -> assessment ids
+ *   learningGoals[goalKey].global_assessments              -> assessment ids
  *   assessments[]                                          -> { id, name, canvasId, lgLabel }
+ *
+ * goalKey is "0" to "8" for the learning goals, and "ST" for Special Topics,
+ * which Canvas sets up like a learning goal (subgoals ST.1 and ST.2, a zyBooks
+ * reading as its global) but which earns bonus points rather than LG points.
  */
 const ASSESSMENT_DATA = {
   "learningGoals": {
@@ -20,6 +24,8 @@ const ASSESSMENT_DATA = {
           "assessments": [
             7,
             8,
+            102,
+            103,
             10,
             11,
             12,
@@ -52,7 +58,8 @@ const ASSESSMENT_DATA = {
             30,
             31,
             32,
-            33
+            33,
+            104
           ]
         }
       }
@@ -122,7 +129,6 @@ const ASSESSMENT_DATA = {
           "assessments": [
             47,
             48,
-            50,
             52,
             54
           ]
@@ -147,8 +153,8 @@ const ASSESSMENT_DATA = {
           "name": "Recurrence Analysis with Charts",
           "assessments": [
             56,
-            58,
-            60
+            100,
+            101
           ]
         },
         "4.3": {
@@ -180,8 +186,7 @@ const ASSESSMENT_DATA = {
           "assessments": [
             64,
             66,
-            67,
-            69
+            67
           ]
         }
       },
@@ -229,7 +234,6 @@ const ASSESSMENT_DATA = {
           "assessments": [
             77,
             78,
-            80,
             81
           ]
         }
@@ -270,12 +274,34 @@ const ASSESSMENT_DATA = {
       "global_assessments": [
         82
       ]
+    },
+    "ST": {
+      "name": "Special Topics",
+      "subgoals": {
+        "ST.1": {
+          "name": "Topic 1",
+          "assessments": [
+            106,
+            93
+          ]
+        },
+        "ST.2": {
+          "name": "Topic 2",
+          "assessments": [
+            106,
+            107
+          ]
+        }
+      },
+      "global_assessments": [
+        108
+      ]
     }
   },
   "assessments": [
     {
       "id": 0,
-      "name": "Course Setup/Policies Quiz",
+      "name": "Course Setup/Policies Quiz (LG 0.2)",
       "canvasId": "975118",
       "lgLabel": "LG 0.2",
       "goals": [],
@@ -325,7 +351,7 @@ const ASSESSMENT_DATA = {
     },
     {
       "id": 5,
-      "name": "AI Literacy for the WashU Scholar",
+      "name": "AI Literacy for the WashU Scholar (LG 0.1)",
       "canvasId": "975120",
       "lgLabel": "LG 0.1",
       "goals": [],
@@ -374,6 +400,26 @@ const ASSESSMENT_DATA = {
       ]
     },
     {
+      "id": 102,
+      "name": "Knowledge Check (LG 2.1) Typesetting",
+      "canvasId": "1026766",
+      "lgLabel": "LG 0.3",
+      "goals": [],
+      "subgoals": [
+        "0.3"
+      ]
+    },
+    {
+      "id": 103,
+      "name": "Knowledge Check (LG 2.2) Typesetting",
+      "canvasId": "1026767",
+      "lgLabel": "LG 0.3",
+      "goals": [],
+      "subgoals": [
+        "0.3"
+      ]
+    },
+    {
       "id": 10,
       "name": "Sorting Program Writeup (LG 3.1) Typesetting",
       "canvasId": "975196",
@@ -385,7 +431,7 @@ const ASSESSMENT_DATA = {
     },
     {
       "id": 11,
-      "name": "Sorting Program Writeup (LG 3.2) Typesetting",
+      "name": "Knowledge Check (LG 3.2) Typesetting",
       "canvasId": "975198",
       "lgLabel": "LG 0.1",
       "goals": [],
@@ -415,7 +461,7 @@ const ASSESSMENT_DATA = {
     },
     {
       "id": 14,
-      "name": "Knowledge Check (LG 4.1, 4.2) Typesetting",
+      "name": "Knowledge Check (LG 4.2) Typesetting",
       "canvasId": "975148",
       "lgLabel": "LG 0.1",
       "goals": [],
@@ -554,10 +600,20 @@ const ASSESSMENT_DATA = {
       ]
     },
     {
-      "id": 23,
-      "name": "Week 1 Studio Participation (LG 0.2)",
-      "canvasId": "975201",
+      "id": 105,
+      "name": "Course Evaluation",
+      "canvasId": "975128",
       "lgLabel": "LG 0.2",
+      "goals": [],
+      "subgoals": [
+        "0.2"
+      ]
+    },
+    {
+      "id": 23,
+      "name": "Week 1 Studio Participation (LG 0.4)",
+      "canvasId": "975201",
+      "lgLabel": "LG 0.4",
       "goals": [],
       "subgoals": [
         "0.4"
@@ -565,9 +621,9 @@ const ASSESSMENT_DATA = {
     },
     {
       "id": 24,
-      "name": "Week 2 Studio Participation (LG 0.2)",
+      "name": "Week 2 Studio Participation (LG 0.4)",
       "canvasId": "975210",
-      "lgLabel": "LG 0.2",
+      "lgLabel": "LG 0.4",
       "goals": [],
       "subgoals": [
         "0.4"
@@ -575,9 +631,9 @@ const ASSESSMENT_DATA = {
     },
     {
       "id": 25,
-      "name": "Week 3 Studio Participation (LG 0.2)",
+      "name": "Week 3 Studio Participation (LG 0.4)",
       "canvasId": "975214",
-      "lgLabel": "LG 0.2",
+      "lgLabel": "LG 0.4",
       "goals": [],
       "subgoals": [
         "0.4"
@@ -585,9 +641,9 @@ const ASSESSMENT_DATA = {
     },
     {
       "id": 26,
-      "name": "Week 4 Studio Participation (LG 0.2)",
+      "name": "Week 4 Studio Participation (LG 0.4)",
       "canvasId": "975217",
-      "lgLabel": "LG 0.2",
+      "lgLabel": "LG 0.4",
       "goals": [],
       "subgoals": [
         "0.4"
@@ -595,9 +651,9 @@ const ASSESSMENT_DATA = {
     },
     {
       "id": 27,
-      "name": "Week 5 Studio Participation (LG 0.2)",
+      "name": "Week 5 Studio Participation (LG 0.4)",
       "canvasId": "975220",
-      "lgLabel": "LG 0.2",
+      "lgLabel": "LG 0.4",
       "goals": [],
       "subgoals": [
         "0.4"
@@ -605,9 +661,9 @@ const ASSESSMENT_DATA = {
     },
     {
       "id": 28,
-      "name": "Week 7 Studio Participation (LG 0.2)",
+      "name": "Week 7 Studio Participation (LG 0.4)",
       "canvasId": "975223",
-      "lgLabel": "LG 0.2",
+      "lgLabel": "LG 0.4",
       "goals": [],
       "subgoals": [
         "0.4"
@@ -615,9 +671,9 @@ const ASSESSMENT_DATA = {
     },
     {
       "id": 29,
-      "name": "Week 8 Studio Participation (LG 0.2)",
+      "name": "Week 8 Studio Participation (LG 0.4)",
       "canvasId": "975226",
-      "lgLabel": "LG 0.2",
+      "lgLabel": "LG 0.4",
       "goals": [],
       "subgoals": [
         "0.4"
@@ -625,9 +681,9 @@ const ASSESSMENT_DATA = {
     },
     {
       "id": 30,
-      "name": "Week 9 Studio Participation (LG 0.2)",
+      "name": "Week 9 Studio Participation (LG 0.4)",
       "canvasId": "975229",
-      "lgLabel": "LG 0.2",
+      "lgLabel": "LG 0.4",
       "goals": [],
       "subgoals": [
         "0.4"
@@ -635,9 +691,9 @@ const ASSESSMENT_DATA = {
     },
     {
       "id": 31,
-      "name": "Week 11 Studio Participation (LG 0.2)",
+      "name": "Week 10 Studio Participation (LG 0.4)",
       "canvasId": "975203",
-      "lgLabel": "LG 0.2",
+      "lgLabel": "LG 0.4",
       "goals": [],
       "subgoals": [
         "0.4"
@@ -645,9 +701,9 @@ const ASSESSMENT_DATA = {
     },
     {
       "id": 32,
-      "name": "Week 12 Studio Participation (LG 0.2)",
+      "name": "Week 12 Studio Participation (LG 0.4)",
       "canvasId": "975206",
-      "lgLabel": "LG 0.2",
+      "lgLabel": "LG 0.4",
       "goals": [],
       "subgoals": [
         "0.4"
@@ -655,9 +711,19 @@ const ASSESSMENT_DATA = {
     },
     {
       "id": 33,
-      "name": "Week 13 Studio Participation (LG 0.2)",
+      "name": "Week 13 Studio Participation (LG 0.4)",
       "canvasId": "975208",
-      "lgLabel": "LG 0.2",
+      "lgLabel": "LG 0.4",
+      "goals": [],
+      "subgoals": [
+        "0.4"
+      ]
+    },
+    {
+      "id": 104,
+      "name": "Week 15 Studio Participation (LG 0.4)",
+      "canvasId": "1028173",
+      "lgLabel": "LG 0.4",
       "goals": [],
       "subgoals": [
         "0.4"
@@ -827,16 +893,6 @@ const ASSESSMENT_DATA = {
       ]
     },
     {
-      "id": 50,
-      "name": "Sorting Program Writeup (LG 3.2)",
-      "canvasId": "975197",
-      "lgLabel": "LG 3.2",
-      "goals": [],
-      "subgoals": [
-        "3.2"
-      ]
-    },
-    {
       "id": 51,
       "name": "Week 4 Studio (LG 3.1)",
       "canvasId": "975215",
@@ -909,12 +965,21 @@ const ASSESSMENT_DATA = {
     },
     {
       "id": 58,
-      "name": "Week 5 Studio (LG 4.1, 4.2)",
+      "name": "Week 5 Studio (LG 4.1)",
       "canvasId": "975219",
-      "lgLabel": "LG 4.1, 4.2",
+      "lgLabel": "LG 4.1",
       "goals": [],
       "subgoals": [
-        "4.1",
+        "4.1"
+      ]
+    },
+    {
+      "id": 100,
+      "name": "Week 5 Studio (LG 4.2)",
+      "canvasId": "1012529",
+      "lgLabel": "LG 4.2",
+      "goals": [],
+      "subgoals": [
         "4.2"
       ]
     },
@@ -930,12 +995,21 @@ const ASSESSMENT_DATA = {
     },
     {
       "id": 60,
-      "name": "Knowledge Check (LG 4.1, 4.2)",
+      "name": "Knowledge Check (LG 4.1)",
       "canvasId": "975145",
-      "lgLabel": "LG 4.1, 4.2",
+      "lgLabel": "LG 4.1",
       "goals": [],
       "subgoals": [
-        "4.1",
+        "4.1"
+      ]
+    },
+    {
+      "id": 101,
+      "name": "Knowledge Check (LG 4.2)",
+      "canvasId": "975146",
+      "lgLabel": "LG 4.2",
+      "goals": [],
+      "subgoals": [
         "4.2"
       ]
     },
@@ -1017,16 +1091,6 @@ const ASSESSMENT_DATA = {
       "goals": [],
       "subgoals": [
         "5.1"
-      ]
-    },
-    {
-      "id": 69,
-      "name": "AVL Program Writeup (LG 5.2)",
-      "canvasId": "975125",
-      "lgLabel": "LG 5.2",
-      "goals": [],
-      "subgoals": [
-        "5.2"
       ]
     },
     {
@@ -1130,16 +1194,6 @@ const ASSESSMENT_DATA = {
       "goals": [],
       "subgoals": [
         "7.1"
-      ]
-    },
-    {
-      "id": 80,
-      "name": "Hashing Program Writeup (LG 7.2)",
-      "canvasId": "975136",
-      "lgLabel": "LG 7.2",
-      "goals": [],
-      "subgoals": [
-        "7.2"
       ]
     },
     {
@@ -1254,7 +1308,7 @@ const ASSESSMENT_DATA = {
     },
     {
       "id": 92,
-      "name": "Week 14 Studio (LG 8.3)",
+      "name": "Week 15 Studio (LG 8.3)",
       "canvasId": "975207",
       "lgLabel": "LG 8.3",
       "goals": [],
@@ -1264,18 +1318,43 @@ const ASSESSMENT_DATA = {
     },
     {
       "id": 93,
-      "name": "Special Topics Assignment",
+      "name": "Knowledge Check (ST.1)",
       "canvasId": "1004540",
-      "lgLabel": "",
+      "lgLabel": "ST.1",
       "goals": [],
-      "subgoals": []
+      "subgoals": [
+        "ST.1"
+      ]
     },
     {
-      "id": 94,
-      "name": "Special Topics Credit",
-      "canvasId": "1004542",
-      "lgLabel": "",
+      "id": 106,
+      "name": "MCQs: Text Processing (ST)",
+      "canvasId": "1030655",
+      "lgLabel": "ST",
       "goals": [],
+      "subgoals": [
+        "ST.1",
+        "ST.2"
+      ]
+    },
+    {
+      "id": 107,
+      "name": "Knowledge Check (ST.2)",
+      "canvasId": "1029155",
+      "lgLabel": "ST.2",
+      "goals": [],
+      "subgoals": [
+        "ST.2"
+      ]
+    },
+    {
+      "id": 108,
+      "name": "zyBooks ST",
+      "canvasId": "1029154",
+      "lgLabel": "ST",
+      "goals": [
+        "ST"
+      ],
       "subgoals": []
     }
   ]

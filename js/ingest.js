@@ -53,6 +53,17 @@ const EXAM_WORDS = {
 };
 
 /**
+ * Canvas records an exam as its points out of 4: 4 is A, 3 is B, 1 is T.
+ *
+ * Gradescope lists the parts of an exam instead -- "Exam 1 Bubble Sheet Only"
+ * at 30 / 30, "Exam 1 Full" at 0.14 / 0.25 -- which are raw scores rather than
+ * a rating. Run through the proportion rule they read as P and S, neither of
+ * which an exam can be, and the later one overwrote the Canvas rating. Any
+ * number that is not one of these point values is declined.
+ */
+const EXAM_POINT_RATINGS = { 4: 'A', 3: 'B', 1: 'T' };
+
+/**
  * Fraction of the maximum needed for each rating when a row only gives a
  * number. Mirrors the published zyBooks thresholds (9/10 and 7/10) so one
  * rule covers both cases.
@@ -74,12 +85,21 @@ const IGNORE_ROLLUP = /^(points:|lg\s+(proficient|developing|starting)\s+count)/
 
 /**
  * Canvas also carries one row per learning goal -- "Learning Goal 0" through
- * "Learning Goal 8", each out of 2 -- which is where the instructors record
- * the official rating for the goal. Those are not assessments and must not be
- * fed into the subgoal arithmetic, but they are worth keeping: when one is
- * filled in it can be checked against what this calculator derived.
+ * "Learning Goal 8", each out of 2 -- and "Points: ST" for Special Topics,
+ * which is where the instructors record the official rating. Those are not
+ * assessments and must not be fed into the subgoal arithmetic, but they are
+ * worth keeping: when one is filled in it can be checked against what this
+ * calculator derived.
  */
 const OFFICIAL_GOAL_RE = /^learning\s+goal\s+([0-8])\s*$/i;
+const OFFICIAL_ST_RE = /^points:\s*st\s*$/i;
+
+/** The goal key an official-rating row reports on, or null. */
+function officialGoalKey(name) {
+  const lg = name.match(OFFICIAL_GOAL_RE);
+  if (lg) return lg[1];
+  return OFFICIAL_ST_RE.test(name) ? 'ST' : null;
+}
 
 /* -------------------------------------------------------------------------- */
 
@@ -185,6 +205,13 @@ function interpretGrade(row, context = {}) {
     if (parsed) { score = parsed.score; outOf = parsed.outOf; }
   }
   if (score === null) return { rating: null, basis: 'no grade', strength: STRENGTH.NONE };
+
+  if (context.isExam) {
+    const examRating = (outOf === 4 || outOf === null) ? EXAM_POINT_RATINGS[score] : undefined;
+    return examRating
+      ? { rating: examRating, basis: 'points', strength: STRENGTH.MARKED }
+      : { rating: null, basis: 'exam part, not a rating', strength: STRENGTH.NONE };
+  }
 
   // zyBooks is marked out of 10 when the page gives no denominator of its own.
   // On Canvas it is actually out of 100, and that denominator is used as-is.
@@ -338,8 +365,6 @@ function matchExam(row) {
   return null;
 }
 
-const SPECIAL_TOPICS_RE = /special\s*topics/i;
-
 /**
  * Fold a scraped payload into the ratings already held.
  *
@@ -349,13 +374,13 @@ const SPECIAL_TOPICS_RE = /special\s*topics/i;
  * replaces, and keeps a note of where each rating came from so the next scrape
  * from either source can be judged against it.
  *
- * `current.provenance` maps a target -- an assessment id, `exam1`..`exam3`, or
- * `specialTopics` -- to `{ source, at, strength }`. Pass the one this function
- * returned last time.
+ * `current.provenance` maps a target -- an assessment id or `exam1`..`exam3`
+ * -- to `{ source, at, strength }`. Pass the one this function returned last
+ * time.
  *
  * Nothing the payload does not mention is touched.
  *
- * @returns {{ratings, zyScores, exams, specialTopics, provenance, officialGoals,
+ * @returns {{ratings, zyScores, exams, provenance, officialGoals,
  *           matched, skipped, unmatched, overruled}}
  */
 function ingest(data, payload, current = {}) {
@@ -365,7 +390,6 @@ function ingest(data, payload, current = {}) {
   const exams = Object.assign({ exam1: null, exam2: null, exam3: null }, current.exams);
   const provenance = Object.assign({}, current.provenance);
   const officialGoals = Object.assign({}, current.officialGoals);
-  let specialTopics = current.specialTopics || null;
 
   const source = (payload && payload.source) || 'unknown';
   const at = capturedAtOf(payload);
@@ -411,28 +435,23 @@ function ingest(data, payload, current = {}) {
   rows.forEach((row) => {
     if (!row || typeof row !== 'object') return;
     const name = String(row.name || '').trim();
-    if (IGNORE_NAME.test(name) || IGNORE_ROLLUP.test(name)) return;
 
     // The instructors' own rating for a whole goal. Recorded, never applied.
-    const official = name.match(OFFICIAL_GOAL_RE);
+    // Checked first: "Points: ST" would otherwise be dropped as a roll-up.
+    const official = officialGoalKey(name);
     if (official) {
       const verdict = interpretGrade(row, {});
-      if (verdict.rating) officialGoals[official[1]] = verdict.rating;
+      if (verdict.rating) officialGoals[official] = verdict.rating;
       return;
     }
+
+    if (IGNORE_NAME.test(name) || IGNORE_ROLLUP.test(name)) return;
 
     const examKey = matchExam(row);
     if (examKey) {
       const verdict = interpretGrade(row, { isExam: true });
       if (!verdict.rating) return skipped.push({ name, reason: verdict.basis });
       offer(examKey, name, verdict, 'exam name', () => { exams[examKey] = verdict.rating; });
-      return;
-    }
-
-    if (SPECIAL_TOPICS_RE.test(name)) {
-      const verdict = interpretGrade(row, {});
-      if (!verdict.rating) return skipped.push({ name, reason: verdict.basis });
-      offer('specialTopics', name, verdict, 'name', () => { specialTopics = verdict.rating; });
       return;
     }
 
@@ -474,7 +493,6 @@ function ingest(data, payload, current = {}) {
     ratings,
     zyScores,
     exams,
-    specialTopics,
     provenance,
     officialGoals,
     matched,
@@ -496,6 +514,7 @@ if (typeof module !== 'undefined' && module.exports) {
     shouldReplace,
     capturedAtOf,
     STRENGTH,
+    officialGoalKey,
     parseScoreText,
     buildIndex,
     matchRow,

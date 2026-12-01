@@ -71,14 +71,15 @@ test('an assessment named for two subgoals is recorded in both', () => {
   assert.strictEqual(lv.countsInSeveral, true);
 });
 
-test('exactly the nine multi-subgoal assessments are flagged', () => {
+test('exactly the assessments tagged with two subgoals are flagged, plus the ST MCQs', () => {
   const ratings = allS();
   const multi = DATA.assessments
     .filter((a) => leverage(a.id, ratings).countsInSeveral)
     .map((a) => a.name);
-  assert.strictEqual(multi.length, 9, multi.join(' | '));
+  assert.strictEqual(multi.length, 8, multi.join(' | '));
   multi.forEach((name) => {
-    assert.ok(/\(LG \d+\.\d+, \d+\.\d+\)/.test(name), name + ' should name both subgoals');
+    assert.ok(/\(LG \d+\.\d+, \d+\.\d+\)/.test(name) || name === 'MCQs: Text Processing (ST)',
+      name + ' should name both subgoals');
   });
 });
 
@@ -97,25 +98,25 @@ test('a writeup is paired with its typesetting twin in LG 0.3', () => {
 });
 
 test('the pairing is by LG tag, so 3.1 does not pair with 3.2', () => {
-  const lv = leverage(idOf('Sorting Program Writeup (LG 3.2) Typesetting'), allS());
-  assert.deepStrictEqual(lv.partners.map((p) => p.name), ['Sorting Program Writeup (LG 3.2)']);
+  const lv = leverage(idOf('Knowledge Check (LG 3.2) Typesetting'), allS());
+  assert.deepStrictEqual(lv.partners.map((p) => p.name), ['Knowledge Check (LG 3.2)']);
 });
 
 test('a studio is paired with its participation entry in LG 0.4', () => {
   const lv = leverage(idOf('Week 2 Studio (LG 1.1, 1.2)'), allS());
-  assert.deepStrictEqual(lv.partners.map((p) => p.name), ['Week 2 Studio Participation (LG 0.2)']);
+  assert.deepStrictEqual(lv.partners.map((p) => p.name), ['Week 2 Studio Participation (LG 0.4)']);
   assert.deepStrictEqual(lv.partners[0].places.map((p) => p.label), ['0.4']);
 });
 
 test('one participation entry can pair with two content entries', () => {
-  const lv = leverage(idOf('Week 4 Studio Participation (LG 0.2)'), allS());
+  const lv = leverage(idOf('Week 4 Studio Participation (LG 0.4)'), allS());
   assert.deepStrictEqual(lv.partners.map((p) => p.name).sort(),
     ['Week 4 Studio (LG 3.1)', 'Week 4 Studio (LG 3.2)']);
 });
 
 test('a pairing inside LG 0 across subgoals is still found', () => {
   const lv = leverage(idOf('Week 1 Studio (LG 0.1)'), allS());
-  assert.deepStrictEqual(lv.partners.map((p) => p.name), ['Week 1 Studio Participation (LG 0.2)']);
+  assert.deepStrictEqual(lv.partners.map((p) => p.name), ['Week 1 Studio Participation (LG 0.4)']);
 });
 
 test('a generic name does not link thirteen unrelated assessments', () => {
@@ -123,9 +124,9 @@ test('a generic name does not link thirteen unrelated assessments', () => {
   const lv = leverage(idOf('Knowledge Check (LG 0.1)'), allS());
   assert.deepStrictEqual(lv.partners, [], 'LG 0.1 knowledge check stands alone');
 
-  const tagged = leverage(idOf('Knowledge Check (LG 4.1, 4.2)'), allS());
+  const tagged = leverage(idOf('Knowledge Check (LG 4.2)'), allS());
   assert.deepStrictEqual(tagged.partners.map((p) => p.name),
-    ['Knowledge Check (LG 4.1, 4.2) Typesetting']);
+    ['Knowledge Check (LG 4.2) Typesetting']);
 });
 
 test('the AVL writeups pair by name despite their LG tags disagreeing', () => {
@@ -160,11 +161,11 @@ test('from a fresh start nothing is written off', () => {
   });
   // Everything the second-highest rule scores has headroom to be lifted, and
   // so does every typesetting row: none of the five Ps 0.3 needs is in yet.
-  assert.strictEqual(statuses['can-help'], 76);
+  assert.strictEqual(statuses['can-help'], 81);
   // The rest of LG 0 is unmarked, and the mark it gets can cost points, so
   // it is pending rather than spent.
-  assert.strictEqual(statuses.pending, 22);
-  assert.strictEqual(statuses.uncounted, 2, 'the two Special Topics rows');
+  assert.strictEqual(statuses.pending, 24);
+  assert.strictEqual(statuses.uncounted, undefined, 'every assessment counts somewhere');
   assert.strictEqual(statuses['no-gain'], undefined, 'nothing is spent on day one');
 });
 
@@ -405,14 +406,13 @@ test('a global assessment at P leaves its zyBooks with no gain', () => {
   assert.strictEqual(leverage(zy, ratings).status, 'at-p');
 });
 
-test('the Special Topics rows count nowhere and are reported as such', () => {
-  const ratings = allS();
-  ['Special Topics Assignment', 'Special Topics Credit'].forEach((name) => {
-    const lv = leverage(idOf(name), ratings);
-    assert.deepStrictEqual(lv.places, []);
-    assert.strictEqual(lv.status, 'uncounted');
-    assert.strictEqual(lv.canHelp, false);
-  });
+test('the Special Topics rows count in ST and can help from a fresh start', () => {
+  const ratings = seeded();
+  const places = (name) => leverage(idOf(name), ratings).places.map((p) => p.label);
+  assert.deepStrictEqual(places('MCQs: Text Processing (ST)'), ['ST.1', 'ST.2']);
+  assert.deepStrictEqual(places('Knowledge Check (ST.2)'), ['ST.2']);
+  assert.deepStrictEqual(places('zyBooks ST'), ['ST global']);
+  assert.strictEqual(leverage(idOf('Knowledge Check (ST.1)'), ratings).status, 'can-help');
 });
 
 // --- Report -----------------------------------------------------------------

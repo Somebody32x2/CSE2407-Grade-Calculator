@@ -8,6 +8,10 @@
  *                                             --
  *                                             32 points -> letter grade
  *
+ * Special Topics is set up on Canvas like a learning goal -- subgoals ST.1 and
+ * ST.2, a zyBooks reading as its global -- and is rated by the same rules, but
+ * its points sit on top of the 30 rather than among the LG points.
+ *
  * A rating may also be null, meaning not graded. Null ratings are excluded
  * from every aggregate rather than counted as S, which is what makes the
  * syllabus rule "an ungraded subgoal counts as P" expressible.
@@ -44,8 +48,14 @@ const GATE_CAP = 'B+';
  */
 const SECOND_LOWEST_GOALS = ['0'];
 
-/** Syllabus 6: up to 2 extra points on top of the 30. */
+/** Syllabus 6: up to 2 extra points on top of the 30, earned by goal "ST". */
 const SPECIAL_TOPICS_MAX = 2;
+const SPECIAL_TOPICS_GOAL = 'ST';
+
+/** How a goal is named on the page: "LG 3", or "ST" for Special Topics. */
+function goalLabel(goalKey) {
+  return goalKey === SPECIAL_TOPICS_GOAL ? 'ST' : 'LG ' + goalKey;
+}
 
 /** Syllabus 6: C- is the lowest passing grade for Pass/No Pass students. */
 const PASS_FLOOR_POINTS = 22;
@@ -221,8 +231,6 @@ function rateSubgoal(subgoal, ratingOf, useSecondLowest) {
  * @param {object} examRatings    { exam1, exam2, exam3 } -> 'A' | 'B' | 'T' | null
  * @param {object} [options]
  * @param {string[]} [options.secondLowestGoals]   goal keys using second-lowest
- * @param {boolean}  [options.includeSpecialTopics]
- * @param {string}   [options.specialTopics]       'P' | 'D' | 'S' | null
  */
 function calculateGrades(data, ratings, examRatings, options = {}) {
   const secondLowestGoals = options.secondLowestGoals || SECOND_LOWEST_GOALS;
@@ -258,8 +266,13 @@ function calculateGrades(data, ratings, examRatings, options = {}) {
      * A goal with nothing graded anywhere still scores P, because the rules
      * say an ungraded subgoal counts as P. Those are points you have not
      * earned yet, so flag them rather than passing them off as banked.
+     *
+     * Special Topics is an opportunity, not a requirement: with nothing
+     * graded it has earned nothing, and its points go to the bonus, not here.
      */
     const gradedHere = Object.values(subgoals).reduce((n, s) => n + s.graded, 0) + global.graded;
+    const bonus = goalKey === SPECIAL_TOPICS_GOAL;
+    const points = bonus && gradedHere === 0 ? 0 : RATING_POINTS[rating];
 
     goals[goalKey] = {
       key: goalKey,
@@ -268,10 +281,11 @@ function calculateGrades(data, ratings, examRatings, options = {}) {
       subgoals,
       global,
       graded: gradedHere,
-      provisional: gradedHere === 0,
-      points: RATING_POINTS[rating],
+      bonus,
+      provisional: !bonus && gradedHere === 0,
+      points,
     };
-    lgPoints += RATING_POINTS[rating];
+    if (!bonus) lgPoints += points;
   }
 
   const exams = {};
@@ -285,14 +299,14 @@ function calculateGrades(data, ratings, examRatings, options = {}) {
 
   // Syllabus 6: Special Topics adds up to 2 points on top of the 30, so a
   // total above 30 is possible. A+ is "30 or more", not "exactly 30".
-  const includeSpecial = options.includeSpecialTopics !== false;
-  const specialRating = isValidRating(options.specialTopics) ? options.specialTopics : null;
-  const specialTopicsPoints = includeSpecial && specialRating ? RATING_POINTS[specialRating] : 0;
+  const special = goals[SPECIAL_TOPICS_GOAL];
+  const specialRating = special && special.graded ? special.rating : null;
+  const specialTopicsPoints = special ? special.points : 0;
 
   const totalPoints = lgPoints + examPoints + specialTopicsPoints;
   const verdict = gradeFromPoints(totalPoints, goals['0'].rating);
 
-  const goalList = Object.values(goals);
+  const goalList = Object.values(goals).filter((g) => !g.bonus);
   /** Points currently resting on the ungraded-counts-as-P default. */
   const provisionalPoints = goalList
     .filter((g) => g.provisional)
@@ -305,10 +319,10 @@ function calculateGrades(data, ratings, examRatings, options = {}) {
     exams,
     lgPoints,
     examPoints,
-    specialTopics: { rating: specialRating, points: specialTopicsPoints, included: includeSpecial },
+    specialTopics: { rating: specialRating, points: specialTopicsPoints },
     specialTopicsPoints,
     totalPoints,
-    maxPoints: 30 + (includeSpecial ? SPECIAL_TOPICS_MAX : 0),
+    maxPoints: 30 + SPECIAL_TOPICS_MAX,
     passes: totalPoints >= PASS_FLOOR_POINTS,
     provisionalPoints,
     provisionalGoals: goalList.filter((g) => g.provisional).length,
@@ -317,14 +331,15 @@ function calculateGrades(data, ratings, examRatings, options = {}) {
     uncappedGrade: verdict.uncappedGrade,
     gatedByLG0: verdict.gated,
     lg0Rating: goals['0'].rating,
-    segments: buildSegments(goals, exams, includeSpecial ? specialTopicsPoints : null, specialRating),
+    segments: buildSegments(goals, exams, specialTopicsPoints, specialRating),
     nextRung: nextRung(totalPoints, goals['0'].rating),
   };
 }
 
 /**
- * The 30-point bar, in order: LG0..LG8 (2 slots each) then Exam 1..3 (4 each).
- * Each segment reports how many of its slots are filled.
+ * The 32-point bar, in order: LG0..LG8 (2 slots each), Exam 1..3 (4 each),
+ * then Special Topics (2). Each segment reports how many of its slots are
+ * filled.
  */
 function buildSegments(goals, exams, specialPoints, specialRating) {
   const segments = [];
@@ -353,17 +368,15 @@ function buildSegments(goals, exams, specialPoints, specialRating) {
       rating: exam.rating,
     });
   });
-  if (specialPoints !== null) {
-    segments.push({
-      kind: 'bonus',
-      key: 'special',
-      label: 'Special Topics',
-      name: 'Special Topics',
-      capacity: SPECIAL_TOPICS_MAX,
-      filled: specialPoints,
-      rating: specialRating,
-    });
-  }
+  segments.push({
+    kind: 'bonus',
+    key: SPECIAL_TOPICS_GOAL,
+    label: 'Special Topics',
+    name: 'Special Topics',
+    capacity: SPECIAL_TOPICS_MAX,
+    filled: specialPoints,
+    rating: specialRating,
+  });
   return segments;
 }
 
@@ -398,6 +411,8 @@ if (typeof module !== 'undefined' && module.exports) {
     GRADE_LADDER,
     SECOND_LOWEST_GOALS,
     SPECIAL_TOPICS_MAX,
+    SPECIAL_TOPICS_GOAL,
+    goalLabel,
     PASS_FLOOR_POINTS,
   };
 }

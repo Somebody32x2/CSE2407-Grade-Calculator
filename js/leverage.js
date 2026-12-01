@@ -40,6 +40,7 @@ const RULES = (typeof module !== 'undefined' && module.exports)
     globalRating: globalRating,
     RATING_POINTS: RATING_POINTS,
     SECOND_LOWEST_GOALS: SECOND_LOWEST_GOALS,
+    goalLabel: goalLabel,
   };
 
 /** Qualifiers that mark which axis a piece of work is being graded on. */
@@ -117,7 +118,7 @@ function buildRelations(data, nameHelpers) {
       });
     }
     (goal.global_assessments || []).forEach((id) => add(id, {
-      kind: 'global', goalKey, subgoalId: null, label: 'LG ' + goalKey + ' global', name: 'Global assessments',
+      kind: 'global', goalKey, subgoalId: null, label: RULES.goalLabel(goalKey) + ' global', name: 'Global assessments',
       ids: goal.global_assessments, secondLowest,
     }));
   }

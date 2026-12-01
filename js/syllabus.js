@@ -106,15 +106,9 @@ function applySyllabus(data) {
   return { learningGoals: rebuilt, assessments: data.assessments };
 }
 
-/** Assessments that make up the Special Topics opportunity (syllabus 6). */
-function specialTopicsAssessments(data) {
-  return data.assessments.filter((a) => /special topics/i.test(a.name));
-}
-
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     applySyllabus,
-    specialTopicsAssessments,
     LG0_MISSING_SUBGOALS,
     TYPESETTING_POLICY,
   };

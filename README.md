@@ -19,7 +19,7 @@ No build step, no dependencies.
 
 ```sh
 npm start        # http://localhost:8080
-npm test         # 166 tests
+npm test         # 171 tests
 ```
 
 `npm start` runs the small Node server in `server/`, which serves the page and
@@ -65,6 +65,11 @@ Ratings aggregate upward:
   assessment reach. Any S anywhere drops the whole goal to S.
 - **LG 0 gates the A range.** 28, 29 and 30 points earn A−, A and A+ only if
   LG 0 is P. Otherwise the grade stops at B+ however many points you have.
+- **Special Topics** is set up on Canvas like a learning goal: subgoals ST.1
+  and ST.2, each its Knowledge Check plus the Text Processing MCQs, and
+  zyBooks ST as its global. It is rated by the same rules as LGs 1–8, and its
+  P, D or S adds 2, 1 or 0 points on top of the 30. With nothing graded it
+  earns nothing, rather than the P an ungraded learning goal is given.
 
 zyBooks is entered out of 10: 9.0 and up is P, 7.0 to 8.9 is D, below 7.0 is S.
 Canvas marks it out of 100, which is the same rule at 90% and 70%.
@@ -120,8 +125,10 @@ the grade table gives you no way to tell which work that is.
 
 Each assessment row is flagged:
 
-- **`counts in 3.1 and 3.2`** — one grade feeding two subgoals. Nine
-  assessments do this and their names say so: "MCQs: Analysis (LG 2.1, 2.2)".
+- **`counts in 3.1 and 3.2`** — one grade feeding two subgoals. Eight
+  assessments do this. Seven say so in their names, "MCQs: Analysis
+  (LG 2.1, 2.2)"; the eighth is "MCQs: Text Processing (ST)", which counts in
+  ST.1 and ST.2.
 - **`also 0.3`** / **`also 0.4`** — the same piece of work is graded again under
   a different id, on a different axis, in another goal. Every program writeup is
   marked for content in its own LG and for typesetting in LG 0.3; every studio
@@ -169,9 +176,14 @@ It reads the rendered page and nothing else — no cookies, no login session, no
 other tab — and sends only assignment names, Canvas assignment ids and scores.
 
 Matching is by Canvas assignment id first, which is unique for every assessment,
-then by exact name, then by name plus LG tag (Canvas splits
-"Knowledge Check (LG 4.2)" where the course data keeps "(LG 4.1, 4.2)").
-Anything it cannot match is listed rather than guessed at.
+then by exact name, then by name without its LG tag, then by name plus one LG
+tag (for a page that lists a single subgoal of an assessment tagged with
+several). Anything it cannot match is listed rather than guessed at.
+
+Exams are not assessments and are matched by name. Canvas records each one out
+of 4, which reads as A (4), B (3) or T (1). Gradescope lists the parts of an
+exam instead, "Exam 1 Bubble Sheet Only" at 30 / 30 and the like; those are raw
+scores rather than a rating, so they are skipped.
 
 ### Run it on both, in any order
 
@@ -210,9 +222,10 @@ scrape wins. That gives the right answer in each awkward case:
 Anything a scrape does not mention keeps its current rating, always.
 
 Canvas also carries a row per learning goal — "Learning Goal 0" through
-"Learning Goal 8" — where instructors record the official rating. Those never
-feed the arithmetic, but when one is filled in the app checks it against what it
-worked out and says so if they disagree.
+"Learning Goal 8", plus "Points: ST" for Special Topics — where instructors
+record the official rating. Those never feed the arithmetic, but when one is
+filled in the app checks it against what it worked out and says so if they
+disagree.
 
 ## Privacy
 

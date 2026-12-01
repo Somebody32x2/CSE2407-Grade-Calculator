@@ -39,7 +39,6 @@
     ratings: {},        // assessment id -> 'P' | 'D' | 'S'
     zyScores: {},       // assessment id -> string entered in the 0-10 box
     exams: { exam1: null, exam2: null, exam3: null },
-    specialTopics: null, // syllabus 6: the up-to-2-point bonus component
     open: {},           // goal key -> expanded?
     /**
      * Where each rating came from: target -> { source, at, strength }. Canvas
@@ -66,8 +65,6 @@
   var byId = {};
   DATA.assessments.forEach(function (a) { byId[a.id] = a; });
 
-  var SPECIAL_TOPICS = specialTopicsAssessments(DATA);
-
   /**
    * Where each assessment counts, and which other assessment is the same
    * piece of work graded on another axis. Static, so built once.
@@ -89,15 +86,9 @@
     return set;
   })();
 
-  /**
-   * Assessments belonging to no subgoal. After reconciliation this is just the
-   * two Special Topics rows, which the syllabus treats as a separate bonus
-   * component rather than part of a learning goal.
-   */
+  /** Assessments belonging to no subgoal, so nothing entered for them counts. */
   function uncountedList() {
-    return DATA.assessments.filter(function (a) {
-      return !countedIds.has(a.id) && SPECIAL_TOPICS.indexOf(a) < 0;
-    });
+    return DATA.assessments.filter(function (a) { return !countedIds.has(a.id); });
   }
 
   /** Assessments scored by a goal that takes the second-lowest grade. */
@@ -159,9 +150,11 @@
 
   var isZyBooks = function (a) { return /zybooks/i.test(a.name); };
 
-  var GOAL_KEYS = Object.keys(DATA.learningGoals).sort(function (a, b) {
-    return Number(a) - Number(b);
-  });
+  /**
+   * "0" to "8", then "ST". Integer-like keys always enumerate first and in
+   * ascending order, so no sort is needed.
+   */
+  var GOAL_KEYS = Object.keys(DATA.learningGoals);
 
   /* ------------------------------------------------------------- helpers -- */
 
@@ -221,7 +214,6 @@
         ratings: state.ratings,
         zyScores: state.zyScores,
         exams: state.exams,
-        specialTopics: state.specialTopics,
         provenance: state.provenance,
         officialGoals: state.officialGoals,
         syncs: state.syncs,
@@ -269,7 +261,6 @@
     state.ratings = ratings;
     state.zyScores = zy;
     state.exams = exams;
-    if (isValidRating(payload.specialTopics)) state.specialTopics = payload.specialTopics;
     if (payload.provenance && typeof payload.provenance === 'object') {
       state.provenance = payload.provenance;
     }
@@ -335,14 +326,11 @@
       if (SECOND_LOWEST_IDS.has(a.id)) return;
       if (!isValidRating(state.ratings[a.id])) state.ratings[a.id] = 'S';
     });
-    if (!isValidRating(state.specialTopics)) state.specialTopics = 'S';
   }
 
   function score() {
     results = calculateGrades(DATA, state.ratings, state.exams, {
       secondLowestGoals: SECOND_LOWEST_GOALS,
-      includeSpecialTopics: true,
-      specialTopics: state.specialTopics,
     });
   }
 
@@ -536,27 +524,29 @@
     GOAL_KEYS.forEach(function (key) {
       var goal = results.goals[key];
       if (goal.rating === 'P') return;
+      // Special Topics is bonus points: worth chasing, but after the rest.
+      var bonusWeight = goal.bonus ? 3 : 0;
 
       Object.values(goal.subgoals).forEach(function (sg) {
         if (sg.rating === 'P') return;
         items.push({
-          where: 'LG ' + key + '.' + sg.id.split('.')[1],
+          where: (goal.bonus ? '' : 'LG ') + sg.id,
           what: sg.name + ' sits at ' + sg.rating + '.',
           detail: blockerDetail(sg),
           goalKey: key,
-          weight: sg.rating === 'S' ? 0 : 1,
+          weight: bonusWeight + (sg.rating === 'S' ? 0 : 1),
         });
       });
 
       if (goal.global.rating !== 'P' && goal.global.total > 0) {
         items.push({
-          where: 'LG ' + key + ' global',
+          where: goalLabel(key) + ' global',
           what: 'Global assessments sit at ' + goal.global.rating + '.',
           detail: goal.global.liftsToP
             ? 'Raise ' + goal.global.liftsToP + ' more ' + plural(goal.global.liftsToP, 'grade') + ' to P.'
             : 'Already clear.',
           goalKey: key,
-          weight: goal.global.rating === 'S' ? 0 : 1,
+          weight: bonusWeight + (goal.global.rating === 'S' ? 0 : 1),
         });
       }
     });
@@ -1105,12 +1095,6 @@
       rows.appendChild(row);
     });
     block.appendChild(rows);
-    if (!state.countZyLG0 && ZY_LG0_ID !== null) {
-      block.appendChild(el('p', 'uncounted__flag',
-        'One of these looks like an oversight rather than a choice: for LG 1 through LG 8 the '
-        + 'global assessment is that goal’s zyBooks and nothing else, but LG 0 has an empty global '
-        + 'list even though zyBooks LG 0 exists. Scoring options below let you count it.'));
-    }
     return block;
   }
 
@@ -1127,7 +1111,7 @@
     summary.setAttribute('aria-expanded', String(open));
     summary.setAttribute('aria-controls', 'goal-body-' + goalKey);
     summary.appendChild(el('span', 'goal__caret'));
-    summary.appendChild(el('span', 'goal__code', 'LG ' + goalKey));
+    summary.appendChild(el('span', 'goal__code', goalLabel(goalKey)));
     summary.appendChild(el('span', 'goal__name', goal.name));
     summary.appendChild(el('span', 'goal__progress', scored.points + ' / 2 pts'));
     summary.appendChild(el('b', chipClass(scored.rating), scored.rating));
@@ -1141,6 +1125,12 @@
     body.id = 'goal-body-' + goalKey;
     body.hidden = !open;
     if (open) {
+      if (scored.bonus) {
+        body.appendChild(el('p', 'subgoal__note',
+          'Scored like a learning goal, but its points are a bonus on top of the 30, so a '
+          + 'perfect record plus Special Topics comes to 32. Anything at or above 30 is still '
+          + 'an A+.'));
+      }
       Object.keys(scored.subgoals).forEach(function (subgoalId) {
         body.appendChild(subgoalBlock(goalKey, subgoalId, goal.subgoals[subgoalId], scored.subgoals[subgoalId]));
       });
@@ -1199,62 +1189,6 @@
     return card;
   }
 
-  /**
-   * Syllabus 6: up to 2 points on top of the 30 for demonstrating proficiency
-   * with additional material. It is scored as a single P/D/S rating, with the
-   * assessments that make it up named underneath.
-   */
-  function specialTopicsCard() {
-    var open = !!state.open.special;
-    var card = el('div', 'goal' + (open ? ' goal--open' : ''));
-    card.id = 'goal-special';
-
-    var summary = el('button', 'goal__summary');
-    summary.type = 'button';
-    summary.setAttribute('aria-expanded', String(open));
-    summary.setAttribute('aria-controls', 'goal-body-special');
-    summary.appendChild(el('span', 'goal__caret'));
-    summary.appendChild(el('span', 'goal__code', 'Bonus'));
-    summary.appendChild(el('span', 'goal__name', 'Special Topics — up to 2 points on top of the 30'));
-    summary.appendChild(el('span', 'goal__progress', results.specialTopicsPoints + ' / 2 pts'));
-    summary.appendChild(el('b', chipClass(state.specialTopics), state.specialTopics));
-    summary.addEventListener('click', function () {
-      state.open.special = !state.open.special;
-      renderGoals();
-    });
-    card.appendChild(summary);
-
-    var body = el('div', 'goal__body');
-    body.id = 'goal-body-special';
-    body.hidden = !open;
-    if (open) {
-      var block = el('div', 'subgoal');
-      block.appendChild(el('p', 'subgoal__note',
-        'Rated P, D or S like any other work, but added to your total rather than to a learning '
-        + 'goal, so a perfect record plus Special Topics comes to 32. Anything at or above 30 is '
-        + 'still an A+.'));
-      var rows = el('div', 'rows');
-      var row = el('div', 'row');
-      row.appendChild(el('div', 'row__name', 'Special Topics rating'));
-      row.appendChild(ratingControl(state.specialTopics, PDS_OPTIONS, function (value) {
-        state.specialTopics = value;
-        markSetByHand('specialTopics');
-        commit();
-      }, 'specialTopics'));
-      rows.appendChild(row);
-      SPECIAL_TOPICS.forEach(function (a) {
-        var r = el('div', 'row');
-        r.appendChild(el('div', 'row__name', a.name));
-        r.appendChild(el('span', 'row__zy', 'covered by the rating above'));
-        rows.appendChild(r);
-      });
-      block.appendChild(rows);
-      body.appendChild(block);
-    }
-    card.appendChild(body);
-    return card;
-  }
-
   /** How many counted assessments can no longer move the grade. */
   function spentTally() {
     var spent = 0;
@@ -1295,7 +1229,7 @@
     var shown = 0;
 
     GOAL_KEYS.forEach(function (key) {
-      if (!goalMatchesFilter(key)) return;
+      if (key === SPECIAL_TOPICS_GOAL || !goalMatchesFilter(key)) return;
       host.appendChild(goalCard(key));
       shown++;
     });
@@ -1303,8 +1237,9 @@
       host.appendChild(examsCard());
       shown++;
     }
-    if (!filterText || 'special topics bonus'.indexOf(filterText) !== -1) {
-      host.appendChild(specialTopicsCard());
+    // Bonus points, so listed after everything the 30 is made of.
+    if (goalMatchesFilter(SPECIAL_TOPICS_GOAL)) {
+      host.appendChild(goalCard(SPECIAL_TOPICS_GOAL));
       shown++;
     }
 
@@ -1370,7 +1305,6 @@
       ratings: state.ratings,
       zyScores: state.zyScores,
       exams: state.exams,
-      specialTopics: state.specialTopics,
       provenance: state.provenance,
       officialGoals: state.officialGoals,
     });
@@ -1380,7 +1314,6 @@
     state.exams = result.exams;
     state.provenance = result.provenance;
     state.officialGoals = result.officialGoals;
-    if (result.specialTopics) state.specialTopics = result.specialTopics;
     seedRatings();
 
     var source = payload.source || 'unknown';
@@ -1556,9 +1489,9 @@
       keys.sort().forEach(function (key) {
         var mine = results.goals[key] && results.goals[key].rating;
         if (goals[key] === mine) {
-          agree.push('LG ' + key);
+          agree.push(goalLabel(key));
         } else {
-          differ.push('LG ' + key + ' (Canvas ' + goals[key] + ', here ' + mine + ')');
+          differ.push(goalLabel(key) + ' (Canvas ' + goals[key] + ', here ' + mine + ')');
         }
       });
       official.className = differ.length ? 'sync-official sync-official--differs' : 'sync-official';
@@ -1653,7 +1586,6 @@
       ratings: state.ratings,
       zyScores: state.zyScores,
       exams: state.exams,
-      specialTopics: state.specialTopics,
       provenance: state.provenance,
       officialGoals: state.officialGoals,
       syncs: state.syncs,
@@ -1711,7 +1643,6 @@
     state.ratings = {};
     state.zyScores = {};
     state.exams = { exam1: null, exam2: null, exam3: null };
-    state.specialTopics = null;
     state.provenance = {};
     state.officialGoals = {};
     state.syncs = {};

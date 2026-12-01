@@ -31,10 +31,29 @@ function test(name, fn) {
 const noExams = { exam1: null, exam2: null, exam3: null };
 const allExamsA = { exam1: 'A', exam2: 'A', exam3: 'A' };
 
+/** The Special Topics rows, which earn bonus points rather than LG points. */
+const ST = DATA.learningGoals.ST;
+const ST_IDS = new Set([
+  ...Object.values(ST.subgoals).flatMap((sg) => sg.assessments),
+  ...ST.global_assessments,
+]);
+
+/** Every learning-goal assessment at `value`; Special Topics left unmarked. */
 function ratingsAll(value) {
   const r = {};
-  DATA.assessments.forEach((a) => { r[a.id] = value; });
+  DATA.assessments.forEach((a) => { if (!ST_IDS.has(a.id)) r[a.id] = value; });
   return r;
+}
+
+function withSpecialTopics(ratings, value) {
+  ST_IDS.forEach((id) => { ratings[id] = value; });
+  return ratings;
+}
+
+function stId(name) {
+  const hit = DATA.assessments.find((a) => a.name === name);
+  if (!hit || !ST_IDS.has(hit.id)) throw new Error('no Special Topics row: ' + name);
+  return hit.id;
 }
 
 function lg0(subgoalId) {
@@ -263,7 +282,7 @@ test('LG0 at D caps an otherwise perfect record at B+', () => {
 });
 
 test('the bar is 9 goals, 3 exams and the bonus, totalling 32 slots', () => {
-  const r = score(ratingsAll('P'), allExamsA, { specialTopics: 'P' });
+  const r = score(withSpecialTopics(ratingsAll('P'), 'P'), allExamsA);
   assert.strictEqual(r.segments.length, 13);
   assert.strictEqual(r.segments.filter((s) => s.kind === 'goal').length, 9);
   assert.strictEqual(r.segments.filter((s) => s.kind === 'exam').length, 3);
@@ -295,7 +314,7 @@ test('LG 0 regains the two subgoals the syllabus lists', () => {
   assert.strictEqual(subgoals['0.1'].name, 'Baseline and Tools');
   assert.strictEqual(subgoals['0.2'].name, 'Commitment and Quality Feedback');
   assert.strictEqual(subgoals['0.1'].assessments.length, 7);
-  assert.strictEqual(subgoals['0.2'].assessments.length, 2);
+  assert.strictEqual(subgoals['0.2'].assessments.length, 3);
 });
 
 test('reconciliation leaves every other goal untouched', () => {
@@ -309,14 +328,14 @@ test('reconciliation leaves every other goal untouched', () => {
   }
 });
 
-test('only the two Special Topics rows remain outside a subgoal', () => {
+test('every assessment counts somewhere', () => {
   const placed = new Set();
   Object.values(DATA.learningGoals).forEach((g) => {
     Object.values(g.subgoals || {}).forEach((sg) => sg.assessments.forEach((i) => placed.add(i)));
     (g.global_assessments || []).forEach((i) => placed.add(i));
   });
   const left = DATA.assessments.filter((a) => !placed.has(a.id)).map((a) => a.name);
-  assert.deepStrictEqual(left, ['Special Topics Assignment', 'Special Topics Credit']);
+  assert.deepStrictEqual(left, []);
 });
 
 test('second-lowest applies to every LG 0 subgoal, by default', () => {
@@ -408,38 +427,63 @@ test('lifts-to-P for 0.3 counts the typesetting Ps still missing', () => {
 // --- Special Topics (syllabus 6) -------------------------------------------
 
 test('Special Topics adds up to 2 points on top of the 30', () => {
-  const perfect = score(ratingsAll('P'), allExamsA, { specialTopics: 'P' });
+  const perfect = score(withSpecialTopics(ratingsAll('P'), 'P'), allExamsA);
+  assert.strictEqual(perfect.lgPoints, 18, 'not counted among the learning goals');
   assert.strictEqual(perfect.specialTopicsPoints, 2);
   assert.strictEqual(perfect.totalPoints, 32);
   assert.strictEqual(perfect.maxPoints, 32);
   assert.strictEqual(perfect.letterGrade, 'A+', 'above 30 is still A+');
 });
 
-test('Special Topics scores like any other rating', () => {
-  const base = ratingsAll('P');
-  assert.strictEqual(score(base, allExamsA, { specialTopics: 'D' }).totalPoints, 31);
-  assert.strictEqual(score(base, allExamsA, { specialTopics: 'S' }).totalPoints, 30);
-  assert.strictEqual(score(base, allExamsA, { specialTopics: null }).totalPoints, 30);
+test('Special Topics is rated like a learning goal', () => {
+  const ratings = withSpecialTopics(ratingsAll('P'), 'P');
+  ratings[stId('Knowledge Check (ST.2)')] = 'S';
+  let r = score(ratings, allExamsA);
+  assert.strictEqual(r.goals.ST.subgoals['ST.1'].rating, 'P');
+  assert.strictEqual(r.goals.ST.subgoals['ST.2'].rating, 'S', 'second-highest of the MCQs and the check');
+  assert.strictEqual(r.specialTopicsPoints, 0, 'any S sinks the goal');
+
+  ratings[stId('Knowledge Check (ST.2)')] = 'D';
+  r = score(ratings, allExamsA);
+  assert.strictEqual(r.specialTopics.rating, 'D');
+  assert.strictEqual(r.totalPoints, 31);
+
+  ratings[stId('Knowledge Check (ST.2)')] = 'P';
+  ratings[stId('zyBooks ST')] = 'S';
+  assert.strictEqual(score(ratings, allExamsA).specialTopics.rating, 'D', 'zyBooks ST is its global');
+});
+
+test('the Special Topics MCQs count in both of its subgoals', () => {
+  const ratings = withSpecialTopics(ratingsAll('P'), 'P');
+  ratings[stId('MCQs: Text Processing (ST)')] = 'S';
+  const r = score(ratings, allExamsA);
+  assert.strictEqual(r.goals.ST.subgoals['ST.1'].rating, 'S');
+  assert.strictEqual(r.goals.ST.subgoals['ST.2'].rating, 'S');
+});
+
+test('Special Topics with nothing graded earns nothing, rather than a default P', () => {
+  const r = score(ratingsAll('P'), allExamsA);
+  assert.strictEqual(r.specialTopics.rating, null);
+  assert.strictEqual(r.specialTopicsPoints, 0);
+  assert.strictEqual(r.totalPoints, 30);
+  assert.strictEqual(score(ratingsAll(null)).provisionalGoals, 9, 'not one of the provisional goals');
 });
 
 test('Special Topics cannot buy past the LG 0 gate', () => {
-  const ratings = withTypesetting(ratingsAll('P'), 2);
-  assert.strictEqual(score(ratings, allExamsA).goals['0'].rating, 'D');
-  assert.strictEqual(score(ratings, allExamsA, { specialTopics: 'P' }).totalPoints, 31);
-  assert.strictEqual(score(ratings, allExamsA, { specialTopics: 'P' }).letterGrade, 'B+');
+  const ratings = withTypesetting(withSpecialTopics(ratingsAll('P'), 'P'), 2);
+  const r = score(ratings, allExamsA);
+  assert.strictEqual(r.goals['0'].rating, 'D');
+  assert.strictEqual(r.totalPoints, 31);
+  assert.strictEqual(r.letterGrade, 'B+');
 });
 
 test('Special Topics moves the letter when LG 0 is clean', () => {
   const ratings = ratingsAll('P');
   DATA.learningGoals['6'].subgoals['6.1'].assessments.forEach((id) => { ratings[id] = 'S'; });
-  const without = score(ratings, allExamsA, { specialTopics: null });
-  const withBonus = score(ratings, allExamsA, { specialTopics: 'P' });
+  const without = score(withSpecialTopics(ratings, 'S'), allExamsA);
+  const withBonus = score(withSpecialTopics(ratings, 'P'), allExamsA);
   assert.strictEqual(without.totalPoints + 2, withBonus.totalPoints);
   assert.notStrictEqual(without.letterGrade, withBonus.letterGrade);
-});
-
-test('an invalid Special Topics rating scores 0', () => {
-  assert.strictEqual(score(ratingsAll('P'), allExamsA, { specialTopics: 'Z' }).specialTopicsPoints, 0);
 });
 
 // --- Pass / No Pass (syllabus 6) -------------------------------------------

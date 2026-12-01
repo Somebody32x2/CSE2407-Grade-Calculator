@@ -262,9 +262,9 @@ test('a page that omits the tag still matches when that is unambiguous', () => {
 
 test('an ambiguous tag-less name is refused rather than matched to a coin flip', () => {
   const index = I.buildIndex(DATA);
-  // "Sorting Program Writeup (LG 3.1)" and "(LG 3.2)" collapse to the same key.
-  assert.strictEqual(I.matchRow({ name: 'Sorting Program Writeup Typesetting' }, index), null);
-  assert.ok(I.matchRow({ name: 'Sorting Program Writeup (LG 3.2) Typesetting' }, index),
+  // Every "Knowledge Check (LG x.y) Typesetting" collapses to the same key.
+  assert.strictEqual(I.matchRow({ name: 'Knowledge Check Typesetting' }, index), null);
+  assert.ok(I.matchRow({ name: 'Knowledge Check (LG 3.2) Typesetting' }, index),
     'the full name still matches exactly');
 });
 
@@ -281,7 +281,7 @@ test('canvasId matches even when the name has drifted', () => {
   const index = I.buildIndex(DATA);
   const hit = I.matchRow({ canvasId: '975118', name: 'Totally renamed quiz' }, index);
   assert.strictEqual(hit.by, 'canvasId');
-  assert.strictEqual(hit.assessment.name, 'Course Setup/Policies Quiz');
+  assert.strictEqual(hit.assessment.name, 'Course Setup/Policies Quiz (LG 0.2)');
 });
 
 test('name matches when there is no canvasId', () => {
@@ -305,14 +305,28 @@ test('exams are recognised by name, including the final', () => {
 });
 
 test('an LG tag finds an assessment that bundles several tags', () => {
-  const index = I.buildIndex(DATA);
-  // Canvas splits what the course data keeps together as "(LG 4.1, 4.2)".
+  // A page listing one subgoal of what the course data keeps together, under
+  // a name that is ambiguous without its tag.
+  const index = I.buildIndex({
+    assessments: [
+      { id: 1, name: 'Knowledge Check (LG 4.1, 4.2)' },
+      { id: 2, name: 'Knowledge Check (LG 3.1)' },
+    ],
+  });
   const hit = I.matchRow({ name: 'Knowledge Check (LG 4.2)' }, index);
   assert.ok(hit, 'should match');
   assert.strictEqual(hit.by, 'name and LG tag');
-  assert.strictEqual(hit.assessment.name, 'Knowledge Check (LG 4.1, 4.2)');
-  assert.strictEqual(I.matchRow({ name: 'Knowledge Check (LG 4.1)' }, index).assessment.name,
-    'Knowledge Check (LG 4.1, 4.2)');
+  assert.strictEqual(hit.assessment.id, 1);
+});
+
+test('Canvas grades the halves of Week 5 Studio and Knowledge Check 4 separately', () => {
+  const index = I.buildIndex(DATA);
+  ['Week 5 Studio (LG 4.1)', 'Week 5 Studio (LG 4.2)',
+    'Knowledge Check (LG 4.1)', 'Knowledge Check (LG 4.2)'].forEach((name) => {
+    const hit = I.matchRow({ name }, index);
+    assert.strictEqual(hit.by, 'name', name);
+    assert.strictEqual(hit.assessment.name, name);
+  });
 });
 
 test('LG tags parse out of a name', () => {
@@ -337,14 +351,14 @@ test('a Canvas-shaped payload lands on the right assessments', () => {
   const r = I.ingest(DATA, {
     source: 'Canvas',
     items: [
-      { canvasId: '975118', name: 'Course Setup/Policies Quiz', grade: 'P' },
+      { canvasId: '975118', name: 'Course Setup/Policies Quiz (LG 0.2)', grade: 'P' },
       { canvasId: String(byName('zyBooks LG 1').canvasId), name: 'zyBooks LG 1', grade: '8.4/10' },
       { name: 'Exam 1', grade: 'Application' },
       { name: 'Total', grade: '87%' },
     ],
   }, EMPTY);
 
-  assert.strictEqual(r.ratings[byName('Course Setup/Policies Quiz').id], 'P');
+  assert.strictEqual(r.ratings[byName('Course Setup/Policies Quiz (LG 0.2)').id], 'P');
   assert.strictEqual(r.ratings[byName('zyBooks LG 1').id], 'D');
   assert.strictEqual(r.zyScores[byName('zyBooks LG 1').id], '8.4');
   assert.strictEqual(r.exams.exam1, 'A');
@@ -366,9 +380,9 @@ test('unmatched rows are reported rather than guessed at', () => {
 
 test('rows with no usable grade are skipped, not zeroed', () => {
   const r = I.ingest(DATA, {
-    items: [{ canvasId: '975118', name: 'Course Setup/Policies Quiz', grade: '-' }],
-  }, { ratings: { [byName('Course Setup/Policies Quiz').id]: 'P' }, zyScores: {}, exams: {} });
-  assert.strictEqual(r.ratings[byName('Course Setup/Policies Quiz').id], 'P', 'left alone');
+    items: [{ canvasId: '975118', name: 'Course Setup/Policies Quiz (LG 0.2)', grade: '-' }],
+  }, { ratings: { [byName('Course Setup/Policies Quiz (LG 0.2)').id]: 'P' }, zyScores: {}, exams: {} });
+  assert.strictEqual(r.ratings[byName('Course Setup/Policies Quiz (LG 0.2)').id], 'P', 'left alone');
   assert.strictEqual(r.skipped.length, 1);
 });
 
@@ -384,10 +398,59 @@ test('assessments the payload never mentions keep their current rating', () => {
   assert.strictEqual(r.exams.exam1, 'B', 'untouched');
 });
 
-test('Special Topics is routed to its own component', () => {
-  const r = I.ingest(DATA, { items: [{ name: 'Special Topics Credit', grade: 'P' }] }, EMPTY);
-  assert.strictEqual(r.specialTopics, 'P');
-  assert.strictEqual(r.matched[0].target, 'specialTopics');
+test('Special Topics rows land on the ST assessments, as Canvas lists them', () => {
+  const r = I.ingest(DATA, {
+    source: 'Canvas',
+    items: [
+      { canvasId: '1029154', name: 'zyBooks ST', score: '100.0', outOf: '100' },
+      { canvasId: '1030655', name: 'MCQs: Text Processing (ST)', score: '95.0', outOf: '100' },
+      { canvasId: '1004540', name: 'Knowledge Check (ST.1)', score: '1.0', outOf: '2' },
+      { canvasId: '1029155', name: 'Knowledge Check (ST.2)', score: '', outOf: '2' },
+    ],
+  }, EMPTY);
+  assert.strictEqual(r.ratings[byName('zyBooks ST').id], 'P');
+  assert.strictEqual(r.zyScores[byName('zyBooks ST').id], '10');
+  assert.strictEqual(r.ratings[byName('MCQs: Text Processing (ST)').id], 'P');
+  assert.strictEqual(r.ratings[byName('Knowledge Check (ST.1)').id], 'D');
+  assert.strictEqual(r.ratings[byName('Knowledge Check (ST.2)').id], undefined, 'not marked yet');
+  assert.strictEqual(r.unmatched.length, 0);
+});
+
+test('"Points: ST" is the official Special Topics rating, recorded like a goal row', () => {
+  const r = I.ingest(DATA, {
+    items: [{ canvasId: '1004542', name: 'Points: ST', score: '1.0', outOf: '2' }],
+  }, EMPTY);
+  assert.deepStrictEqual(r.officialGoals, { ST: 'D' });
+  assert.strictEqual(r.matched.length, 0);
+  assert.deepStrictEqual(r.ratings, {});
+});
+
+test('Canvas exam points become exam ratings', () => {
+  const r = I.ingest(DATA, {
+    source: 'Canvas',
+    items: [
+      { canvasId: '975130', name: 'Exam 1', score: '3.0', outOf: '4' },
+      { canvasId: '975131', name: 'Exam 2', score: '4.0', outOf: '4' },
+      { canvasId: '975132', name: 'Exam 3', score: '1.0', outOf: '4' },
+    ],
+  }, EMPTY);
+  assert.deepStrictEqual(r.exams, { exam1: 'B', exam2: 'A', exam3: 'T' });
+});
+
+test('Gradescope exam parts are raw scores, never exam ratings', () => {
+  const canvas = I.ingest(DATA, scrape('Canvas', [
+    { canvasId: '975130', name: 'Exam 1', score: '3.0', outOf: '4' },
+  ], 60), seeded());
+  const r = I.ingest(DATA, scrape('Gradescope', [
+    { name: 'Exam 1 Bubble Sheet Only', grade: '30.0 / 30.0' },
+    { name: 'Exam 1 Full', grade: '0.14 / 0.25' },
+    { name: 'Exam 2 Bubble Sheet Only', grade: '29.0 / 30.0' },
+  ], 0), canvas);
+  assert.strictEqual(r.exams.exam1, 'B', 'the Canvas rating stands');
+  assert.strictEqual(r.exams.exam2, null);
+  assert.strictEqual(r.matched.length, 0);
+  assert.deepStrictEqual(r.skipped.map((s) => s.reason),
+    ['exam part, not a rating', 'exam part, not a rating', 'exam part, not a rating']);
 });
 
 test('Canvas rows for whole learning goals are recorded, never applied', () => {
@@ -517,9 +580,9 @@ test('"No Submission" cannot overwrite a real mark from the other source', () =>
 });
 
 test('"No Submission" does apply when nothing better is known', () => {
-  const sw = byName('Sorting Program Writeup (LG 3.2)');
+  const sw = byName('Sorting Program Code (LG 3.2)');
   const r = I.ingest(DATA, scrape('Gradescope', [
-    { name: 'Sorting Program Writeup (LG 3.2)', grade: 'No Submission' },
+    { name: 'Sorting Program Code (LG 3.2)', grade: 'No Submission' },
   ], 0), seeded());
   assert.strictEqual(r.ratings[sw.id], 'S');
   assert.strictEqual(r.provenance[sw.id].strength, I.STRENGTH.ABSENT);
@@ -604,20 +667,16 @@ test('provenance survives a round trip and keeps merging correctly', () => {
   assert.strictEqual(after.provenance[kc.id].source, 'Gradescope');
 });
 
-test('exams and Special Topics merge on the same rules', () => {
+test('exams merge on the same rules', () => {
   const first = I.ingest(DATA, scrape('Canvas', [
     { name: 'Exam 1', grade: 'Application' },
-    { name: 'Special Topics Credit', grade: 'P' },
   ], 60), seeded());
   assert.strictEqual(first.exams.exam1, 'A');
-  assert.strictEqual(first.specialTopics, 'P');
 
   const second = I.ingest(DATA, scrape('Gradescope', [
     { name: 'Exam 1', grade: 'No Submission' },
-    { name: 'Special Topics Credit', grade: 'Submitted' },
   ], 0), first);
   assert.strictEqual(second.exams.exam1, 'A', 'a real exam mark is not undone');
-  assert.strictEqual(second.specialTopics, 'P');
 });
 
 test('official goal ratings accumulate across sources', () => {
